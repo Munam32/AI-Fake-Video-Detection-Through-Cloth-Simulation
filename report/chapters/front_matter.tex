@@ -1,0 +1,91 @@
+% Front matter laid out as in the FAST FYP report template (FYPFast main.tex).
+\newcommand{\fyptitle}{DripDetector.io}
+\newcommand{\university}{National University of Computer and Emerging Sciences, Lahore}
+\newcommand{\reportdate}{November 22, 2026}  % submission date, used on the title page and the declaration
+
+% ---------------------------------------------------------------- Title page
+\hypersetup{pageanchor=false}
+\pagenumbering{roman}
+\begin{titlepage}
+  \includegraphics[width=0.2\linewidth]{nulogo.png}\hfill
+  \includegraphics[width=0.2\linewidth]{fast.png}\\
+  \begin{center}
+    {\large\bfseries \university}\\[7ex]
+    \includegraphics[width=0.4\linewidth]{fastlogo.png}\\[8ex]
+    {\huge\bfseries \fyptitle}\\[10ex]
+    {\setstretch{1.3}\begin{tabular}{l@{\hspace{2em}}l@{\hspace{2em}}l}
+      Abdul Munam Aziz & 23L-3019 & BS (CS) \\
+      Tahreem Zameer & 23L-0827 & BS (CS) \\
+      Hafiz Ahmad Mubeen & 23L-0824 & BS (CS)
+    \end{tabular}}\\[4ex]
+    {Supervisor: Ms. Umm-e-Ammarah Ahsan Ul Haq Sayam}\\[10ex]
+    {Final Year Project, Deliverable III}\\
+    {\large \reportdate}
+  \end{center}
+\end{titlepage}
+\hypersetup{pageanchor=true}
+
+\newpage \thispagestyle{empty} \mbox{} \newpage
+
+% ---------------------------------------------------------------- Declarations
+\pagestyle{empty}
+\begin{center}\Large\bfseries Anti-Plagiarism Declaration\end{center}
+\vspace{2ex}
+This is to declare that the above publication was produced under the:
+\begin{flushleft}
+\textbf{Title: \fyptitle}
+\end{flushleft}
+is the sole contribution of the author(s), and no part hereof has been reproduced as it is the basis (cut and paste) that can be considered Plagiarism. All referenced parts have been used to argue the idea and cited properly. I/We will be responsible and liable for any consequence if a violation of this declaration is determined.
+\\[4ex]
+Date: \reportdate
+
+% \signature{file}: a scanned signature sized to fit the signature line, sitting on the text baseline.
+\newcommand{\signature}[1]{\raisebox{-0.3\height}{\includegraphics[width=4cm,height=1.3cm,keepaspectratio]{#1}}}
+\begin{flushright}
+\renewcommand{\arraystretch}{1.6}
+\begin{tabular}{@{}l@{\hspace{0.6em}}l@{}}
+Name: & Abdul Munam Aziz \\
+Signature: & \signature{sig_munam.png} \\[5ex]
+Name: & Tahreem Zameer \\
+Signature: & \signature{sig_tahreem.png} \\[5ex]
+Name: & Hafiz Ahmad Mubeen \\
+Signature: & \signature{sig_ahmad.png}
+\end{tabular}
+\end{flushright}
+
+\vspace{2cm}
+\hrule
+
+\section*{Author's Declaration}
+This states Authors' declaration that the work presented in the report is their own, and has not been submitted/presented previously to any other institution or organization.
+\pagebreak
+
+% ---------------------------------------------------------------- Abstract
+\section*{Abstract}
+Most detectors of AI-generated video learn the visual flaws of the generators they were trained on, so their accuracy drops when a new generator appears. The project proposes a detector that does not depend on any single generator. It relies on something video generators do not model: the physics of clothing. In each video, the clothes and the body are separated, points on the clothes are tracked through time and a cloth simulation driven by the motion of the body predicts how the fabric should have moved. Physics features measure the deviation of the observed motion from this prediction. Then an interpretable classifier tags the video as real or AI-generated and highlights the time segments that justify its decision. The report describes the requirements and methodology of the system, the design, implementation and testing of the first three phases of the pipeline, and the experiments on 14 videos. To measure the physics of the clothing in most videos, the pipeline tracked 91.8\% of the garment point positions with confidence. The physics simulation, the classifier and the reporting interface will be built in FYP-II, using a larger dataset in which real and AI-generated videos are matched.
+\pagebreak
+
+% ---------------------------------------------------------------- Executive summary
+\section*{Executive Summary}
+AI tools can now make videos of people that look real. Videos like this are used to share fake news and make people doubt real footage. Current detectors learn the tiny visual mistakes of one AI tool, so they fail if a new or better tool is released. These tools get better every few months, so there is no reliable way for newsrooms or platforms to tell real footage from fake.
+
+DripDetector.io works differently. It verifies that the clothes in a video move like real fabric. Real clothes hang down under gravity, they do not stretch like rubber, and they swing and settle as the person moves. AI tools copy how clothes look but not how they behave, so their clothes often move in ways real fabric cannot. The check is physics based, not based on the habits of one tool, so it should continue to work as new tools come along.
+
+The user uploads a video of a person in motion and draws two boxes, one around the upper clothing and one around the lower clothing. The system follows the clothes through the video and compares their movement with how real fabric would move. It then tells you whether the video is real or AI-generated and how confident it is. It also includes the moments when the clothes are least fabric-like, so every verdict comes with its evidence. The result is downloadable as a report.
+
+This product is for journalists, fact-checkers, social media content moderation teams and investigators who review video evidence. None of them requires any technical knowledge to use. The product has three strengths, including it should stay beneficial as AI tools are boosting, it is explaining every individual decision, in many respects; indeed, also because videos are executed on the user's own computer or cloud session, it is keeping footage private, broadly speaking. In parallel with this, the United Nations Sustainable Development Goals on strong institutions and on innovation are also supported by the project.
+
+The product is working on videos of one person whose clothes are obviously visible, and is working best when the person is particularly large in the frame and wears loose clothes, so it does not handle partially edited videos such as face swaps, audio or live streams, and its verdict is helping any person decide rather than deciding for them, in real-world scenarios. The needs and method of the full framework are summarised by this report, and the first working version, which followed the clothes reliably in most of the second first set of 14 videos, broadly speaking, and the tests also showed the real and AI-generated videos in this set differ in ways unrelated to clothes, such as how large the person looks on screen. In this broader context, the next phases are, indeed, to collect one larger set of matched real and AI-generated videos of people in loose clothes, finish the framework, and test how well it separates real videos from AI-generated ones, including videos from tools it has never seen.
+\pagebreak
+
+% ---------------------------------------------------------------- Lists
+\pagestyle{fancy}
+\tableofcontents
+\clearpage
+\phantomsection\addcontentsline{toc}{chapter}{List of Figures}
+\listoffigures
+\clearpage
+\phantomsection\addcontentsline{toc}{chapter}{List of Tables}
+\listoftables
+\clearpage
+\pagenumbering{arabic}

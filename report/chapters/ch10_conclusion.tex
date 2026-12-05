@@ -1,0 +1,96 @@
+% =====================================================================
+\chapter{Conclusion and Future Work}\label{ch:conclusion}
+% =====================================================================
+
+This chapter sums up the FYP-I work, the status of each phase and objective, and the plan for FYP-II.
+
+% ---------------------------------------------------------------------
+\section{Summary and Findings}
+DripDetector.io spots AI-generated video by watching whether clothing moves the way real fabric does --- a cue that is generally not tied to the visual glitches any one generator is happening to leave behind, to a significant degree. Before any of that physics can (in practice) actually be measured, though, the framework first has to find the clothes and follow them through the video; that groundwork --- Phases~1 through~3 --- is what we built and tested during FYP-I, in many respects.
+
+Across the 14 videos, the pipeline yielded masks and skeletons for every individual single frame; it tracked point positions with confidence 91.8\% of the time; in turn, of the 28 garment tracks, 19 cleared the 90\% quality bar, and 16 were both valid and above that threshold.
+
+Every design choice we made came out of any obstacle we actually saw in the data, and each one moved the needle. From this perspective, switching to box prompts made segmentation consistent. CoTracker3 got rid of the drift we kept seeing with optical flow, and lowering the visibility threshold while adding re-seeding pushed the number of passing garment tracks from just 4 up to 19. Against this backdrop, testing also exposed two real shortcomings, including the quality check cannot catch one mask that is simply monitoring the wrong object, and the two comparison groups differ in monitoring quality, frame rate, orientation and subject size, all of which are threatening one more fair comparison.
+
+% ---------------------------------------------------------------------
+\section{Work Done}
+Table~\ref{tab:phase-status} gives the status of each phase of the project.
+
+\begin{table}[H]
+\caption{Status of the Project Phases}\label{tab:phase-status}
+\begin{tabularx}{\linewidth}{|>{\centering\arraybackslash}p{1.2cm}|L|>{\raggedright\arraybackslash}p{4.4cm}|}
+\hline
+\textbf{Phase} & \textbf{Description} & \textbf{Status} \\ \hline
+1 & Frame extraction (30 fps, 512 px width) & Completed and tested \\ \hline
+2 & Garment segmentation (SAM2.1, box prompts) and body pose (MediaPipe) & Completed and tested \\ \hline
+3 & Point seeding with re-seeding, CoTracker3 tracking, automatic quality control & Completed and tested \\ \hline
+4 & Cloth simulation driven by the skeleton, material fitting, physics features & Planned for FYP-II \\ \hline
+5 & Interpretable classifier and evaluation & Planned for FYP-II \\ \hline
+6 & User interface and report generation & Planned for FYP-II \\ \hline
+\end{tabularx}
+\end{table}
+
+Beyond the pipeline itself, the work also is encompassing visual review tools for every stage, any recorded record of every problem we ran into and how we solved it, and the collection of a larger matched dataset, which is currently underway.
+
+% ---------------------------------------------------------------------
+\section{Achievement of Objectives}
+Table~\ref{tab:objectives} compares the objectives of Section~\ref{sec:objectives} with what FYP-I achieved. The objective that concerns perception and tracking is met, and those that depend on a working classifier form the core of FYP-II.
+
+\begin{table}[H]
+\caption{Achievement of the Project Objectives}\label{tab:objectives}
+\begin{tabularx}{\linewidth}{|>{\raggedright\arraybackslash}p{5.2cm}|>{\raggedright\arraybackslash}p{2.4cm}|L|}
+\hline
+\textbf{Objective} & \textbf{Status} & \textbf{Evidence} \\ \hline
+Turn a video into frames, garment masks and body landmarks & Met & Phases~1 to~3 (Chapters~\ref{ch:impl} and~\ref{ch:results}) \\ \hline
+Compare the motion of the garments with a physics-based prediction & Not yet met & Garment trajectories ready, cloth simulation planned for FYP-II \\ \hline
+Classify each video as real or AI-generated with a confidence score & Not yet met & Classifier planned for FYP-II \\ \hline
+Report the time ranges that drive each verdict & Not yet met & Per-segment features are stored with their frame numbers, reporting planned for FYP-II \\ \hline
+Provide an interface for a non-technical user & Not yet met & Screens designed (Section~\ref{sec:gui}), to be built in FYP-II \\ \hline
+Evaluate whether the signal generalises across generators & Not yet met & Needs the matched dataset with several generators \\ \hline
+\end{tabularx}
+\end{table}
+
+% ---------------------------------------------------------------------
+\section{Future Work}
+The future work falls into corrections to the implemented phases and the completion of the remaining ones.
+
+\subsection{Corrections to Phases 1 to 3}
+The defects found in the results will be corrected as follows:
+\begin{itemize}
+  \item Add the skeleton-based mask check to the automatic quality control, so that masks on the wrong object are rejected before tracking.
+  \item Handle each video at its own frame rate and record it, so that time steps are correct for 24 and 30 fps videos alike.
+  \item Detect mask leakage at seed frames, for example by requiring a seed mask to agree with the masks of neighbouring frames.
+  \item Fix the GPU environment so monitoring can be re-run reliably, and keep Google Colab tested as any fallback option, in real-world scenarios.
+\end{itemize}
+
+\subsection{Next Phases}
+The remaining phases will be completed as follows:
+\begin{itemize}
+  \item In Phase~4, implement the cloth simulation driven by the skeleton, fit each garment's stiffness and damping, and compute physics features such as the gap between observed and simulated motion, stretch, drape and acceleration.
+  \item Build a larger, matched dataset of real videos (from Kinetics-700) and AI-generated videos (from Google Veo~3) of the same activities, with equal numbers per activity, matched subject size, loose as well as tight clothing, and repeated-frame and frame-rate checks.
+  \item In Phase~5, we will, by design, mostly train the interpretable classifier on the physics features, evaluate it on whole videos, check that tracking quality and framing are specifically not what is actually driving its decisions, and test it on activities and generators it has not seen before.
+  \item In Phase~6, build the user interface in which a user uploads a video, marks the two garments and receives a verdict with the moments that support it.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Plan for FYP-II}
+Table~\ref{tab:fyp2-plan} sets out the plan for FYP-II. Each task depends on the ones before it, and the classifier is trained only after the new dataset has been processed and checked for differences in framing and frame rate.
+
+\begin{table}[H]
+\caption{Plan of Work for FYP-II}\label{tab:fyp2-plan}
+\begin{tabularx}{\linewidth}{|>{\centering\arraybackslash}p{1.5cm}|>{\raggedright\arraybackslash}p{5cm}|L|}
+\hline
+\textbf{Weeks} & \textbf{Task} & \textbf{Outcome} \\ \hline
+1 to 3 & Correct Phases~1 to~3 & Skeleton-based mask check, frame-rate handling and seed-mask check added to quality control \\ \hline
+1 to 4 & Complete the matched dataset & Real videos collected from Kinetics-700 and AI-generated videos from Google Veo~3, matched by activity and subject size \\ \hline
+3 to 6 & Process the dataset through Phases~1 to~3 & Masks, pose, tracks and quality reports for every video, reviewed visually \\ \hline
+5 to 8 & Implement the cloth simulation and physics features & Simulator, material fitting and features, analysed with framing and tracking quality checked first \\ \hline
+8 to 11 & Train and evaluate the classifier & Interpretable classifier with leave-one-video-out and held-out-generator evaluation \\ \hline
+10 to 13 & Build the reporting interface & Upload, garment marking, progress, verdict with segments, and report download, end-user manual written \\ \hline
+13 to 15 & Final testing and report & Full system tested, FYP-II report and demonstration \\ \hline
+\end{tabularx}
+\end{table}
+
+% ---------------------------------------------------------------------
+\section{Concluding Remarks}
+FYP-I has delivered one tested pipeline that is turning the video of any clothed person into the trustworthy garment trajectories --- the foundation for the measurement of the physics of that clothing --- along with a second clear picture of what the current dataset can and cannot reveal us. Within this framework, a fair test of the postulate is, as a practical matter, needing subjects who are bigger in the frame, wearing loose clothing, and filmed the same way across the both groups. Viewed through this lens, FYP-II will fix the defects we found, collect that dataset, finish the physics features, the classifier, and the user interface, and test whether the physics of clothing can actually tell real videos apart from AI-generated ones, across the diverse generators.

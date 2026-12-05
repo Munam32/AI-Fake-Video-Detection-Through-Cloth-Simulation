@@ -1,0 +1,30 @@
+% =====================================================================
+\chapter{Implementation}\label{ch:impl}
+% =====================================================================
+
+This chapter describes our current prototype. The first three phases of the pipeline of Chapter~\ref{ch:method} are implemented: frame extraction, garment and body isolation, and point tracking with quality control. Together they produce the input the physics simulation needs. The simulation, features, classifier and reporting interface will be implemented in FYP-II. The chapter describes how each implemented module works.
+
+% ---------------------------------------------------------------------
+\section{Implementation}
+Following the design in Chapter~\ref{ch:design}, each module is its own program that reads what the module before it saved. The GPU-heavy modules run on a laptop GPU or on Google Colab.
+
+\subsection{Frame Extraction}
+All movies are handled at about the same size since each video is divided into individual frames at a rate of 30 fps and each frame is adjusted to a standard width without altering its proportions. The later modules were ran after the initial rate of 10 fps was increased to 30 because it was too sluggish to follow fabric. Because Windows discreetly eliminates spaces, videos whose file names ended with a space initially produced no frames; file names are now cleaned first.
+
+\subsection{Garment Annotation and Segmentation}
+An annotation tool shows the first frame of each video, and the user draws one box around the upper garment and one around the lower garment. SAM2.1 takes these boxes and follows both garments through the video, producing a mask of each in every frame. Boxes replaced single clicks, which sometimes produced a whole-body mask or none at all.
+
+\subsection{Body Pose Estimation}
+MediaPipe Pose is run on every frame and returns 33 body landmarks, such as the shoulders, elbows, hips and knees, in the same image coordinates as the garment masks. A frame in which no person is detected is recorded as missing, so that later modules can tell missing data from a real position. The masks and landmarks of every video were checked visually before being used.
+
+\subsection{Point Seeding and Tracking}\label{sec:impl-tracking}
+Points are placed in a regular grid inside each garment mask, and a fresh set of points is placed every 15 frames, so that points lost when the person turns are replaced by points on the part of the garment now in view. Each set of points is tracked by CoTracker3 from the frame where it was placed up to the next set, so each video is divided into short segments of 15 frames.
+
+Two adjustments were required for CoTracker3. Numerous accurately monitored points were marked as concealed by its stringent built-in confidence level, making it easier to update. Because each tracking step only receives the frames from its own segment rather than the entire movie, tracking was approximately 10 times faster and GPU memory issues were eliminated. Lucas--Kanade, a less complex tracker that does not require a GPU, is stored as a fallback.
+
+\subsection{Trajectory Quality Control}\label{sec:impl-qc}
+Three metrics are measured by the quality-control module for each individual video and garment, including the percentage of monitored positions that are generally spotted as visible, the percentage that are particularly inside the garment mask, and the percentage of abrupt jumps that are consistently too big to be real, which is why also mostly, the video and clothing are, by definition, marked for inspection if visibility or mask containment is normally sub-threshold to 90\%, which is why since rapid but genuine motion can also lower these rates, they are not automatically discarded.
+
+% ---------------------------------------------------------------------
+\section{Conclusion}
+The chapter showed how the design evolved into any further functional prototype for the initial three stages, in actual application. Building it changed the original idea in several ways, incorporating applying boxes rather than single clicks, increasing the frame rate, adding new points every 15 frames, and lowering the tracker confidence level. In Chapter~\ref{ch:results}, the development dataset findings are, strictly speaking, laid out.

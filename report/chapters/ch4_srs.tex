@@ -1,0 +1,422 @@
+% =====================================================================
+\chapter{Software Requirement Specifications}\label{ch:srs}
+% =====================================================================
+
+This chapter sets out the requirements of the system: its features, functional and non-functional requirements, quality attributes and assumptions, the use cases, the hardware and software needed, the planned graphical user interface, the design of the stored data, and the risks to the project. The requirements cover every stage of the pipeline, from frame extraction to classification and reporting.
+
+% ---------------------------------------------------------------------
+\section{List of Features}
+The following features make up the system:
+\begin{itemize}
+  \item Extraction of video frames at a fixed rate, resized to a standard width;
+  \item Annotation of the upper and lower garment with bounding boxes;
+  \item Segmentation of each garment in every frame with SAM2.1;
+  \item Estimation of the subject's body pose in every frame with MediaPipe Pose;
+  \item Visual overlays of masks, skeletons and points for manual review;
+  \item Seeding of points on each garment, renewed at a fixed interval;
+  \item Tracking of the points through the video with CoTracker3;
+  \item Automatic quality control of the tracked points;
+  \item A skeleton-driven mass-spring simulation of the cloth;
+  \item Estimation of each garment's stiffness and damping from its own video;
+  \item Physics features that measure how far the cloth departs from physics;
+  \item Classification of each video as real or AI-generated, with a confidence score;
+  \item A reporting interface for analysing a single uploaded video;
+  \item A Google Colab notebook that runs the GPU-heavy stages in the cloud.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Functional Requirements}
+The following functional requirements shall be available in the system:
+\begin{itemize}
+  \item The system shall read real and fake videos from a dataset folder.
+  \item The system shall extract frames from each video at a configurable rate.
+  \item Frames shall be resized to a width that the user can configure.
+  \item Each video's frames shall be saved in order as a numbered sequence.
+  \item Two garment boxes per video shall be accepted from the user and saved.
+  \item The upper and the lower garment shall be segmented in each frame.
+  \item Body landmarks shall be estimated for each frame of the video.
+  \item For review, overlay images of each video's results shall be saved.
+  \item A video that fails shall be logged, and the run shall move on to the rest.
+  \item Points shall be sampled on a grid inside the mask of each garment.
+  \item The points shall be sampled again after a fixed number of frames.
+  \item Every group of points shall be tracked from frame to frame in the video.
+  \item For every frame , position and visibility of each point shall be saved.
+  \item Quality rates shall be calculated for points that are being tracked.
+  \item Below a threshold of tracking quality that video shall be flagged.
+  \item Anchor points shall be used to simulate cloth that move with the skeleton.
+  \item Every garment shall have estimated stiffness and damping values.
+  \item Each segment of the video shall have calculated Physics features.
+  \item Torso length of the subject shall be use to divided all distances.
+  \item For every feature, the system will measure how good it splits the classes.
+  \item Features will be tested on possible confounds.
+  \item Every video will receive a class label along with confidence score.
+  \item Classifier will be evaluated on leave-one-video-out validation.
+  \item User can upload one video then draw its garment box and finally can get it analysed.
+  \item The result page lists the verdict, how confident it is, and the implausible segments
+  \item Each analysis can be downloaded as a report.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Quality Attributes}
+Below are the quality attributes we aimed for. We used them as a yardstick twice over: during development, and later when the system is actually running.
+
+\subsection{Reliability}
+Datasets go through the pipeline in batches. As videos in batch can take hours on GPU so any single broken video should not throw away all batch. So if a video fails, the stage catches the error, writes a line to a failure log and just carries on with the next one. Every stage also writes its output to disk; if a stage needs re-running, it can be run by itself and the earlier stages are left alone.
+
+\subsection{Maintainability}
+Each processing stage is a separate program that does one thing. Stages never call each other; they only share saved data in a fixed structure (images and structured records). In practice, a stage can be swapped without touching the rest. We could, say, drop in a different segmentation model tomorrow, as long as it writes garment masks in the same format.
+
+\subsection{Usability}
+Every program runs fine on its default arguments and prints progress per video. The only thing done by hand is drawing two boxes on a video's first frame. End users never see the scripts at all: they upload a video in the reporting interface and draw the same two boxes.
+
+\subsection{Correctness}
+Since each stage depends on what the earlier stages produced, every result has to be correct and has to be made the same way for all videos. For this reason, the system:
+\begin{itemize}
+  \item Uses one frame rate and one width when extracting all videos;
+  \item Keeps the frames in a fixed, numbered order;
+  \item Segments every garment starting from a drawn bounding box;
+  \item Treats real and AI-generated videos with identical processing steps;
+  \item Takes measurements only at positions the tracker marks as visible;
+  \item Fits the material of a garment on part of its video and tests it on the remainder;
+  \item Scales all distances by the torso length of the subject;
+  \item Evaluates the classifier one video at a time.
+\end{itemize}
+Together, these rules make sure that any gap between the two classes is due to the motion itself and not to how a video was processed, framed or split up for testing.
+
+\subsection{Explainability}
+Nothing in between is a black box. The system draws the masks, the skeleton and the tracked and simulated points on top of the original frames, so any result can be checked by eye. Each physics feature means something physical, and a verdict always comes with the timestamps of the segments behind it.
+
+% ---------------------------------------------------------------------
+\section{Non-Functional Requirements}
+The system shall satisfy the non-functional requirements listed below:
+\begin{itemize}
+  \item All stages shall be able to run on a laptop-class GPU with roughly 8\,GB of memory.
+  \item Seed points go to the point tracker one group at a time (this keeps memory down).
+  \item A tracker that runs on the CPU shall be offered when GPU memory runs short.
+  \item Only one user, and one uploaded video, shall be handled by the system at once.
+  \item Any further request shall wait in a queue until the running analysis is done.
+  \item Every stage shall work by itself, without the rest of the pipeline.
+  \item The simulator and the features shall rely only on data formats that are documented.
+  \item It shall be possible to add a new feature, physical law or classifier as an extra stage.
+  \item When feature is added , earlier features shall not be changed.
+  \item Any perception or tracking model shall be swappable for an equivalent model.
+  \item System should work on windows PowerShell and Python 3.10 or later newer versions.
+  \item GPU dependent phases can be run on Google Colab through supplied notebook
+  \item Version of library shall be pinned in dependency list.
+  \item Things that change current results shall be set a parameter.
+  \item Every parameter shall be come with documented default values.
+  \item Maintain troubleshooting log for every problem we face and its solution as well.
+  \item If no pose found , it shall be marked missed rather then halting.
+  \item An empty garment mask shall likewise be marked missing instead of halting the run.
+  \item Points the tracker reports as hidden shall be excluded from all measurements.
+  \item All the phases and processing shall be run on user device or colab notebook.
+  \item Any third part is not included or engaged.
+  \item The dataset and anything derived from it stay out of the public repository.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Assumptions}
+In writing this specification we assumed the following:
+\begin{itemize}
+  \item Every video contains one person, and their garments are visible most of the time;
+  \item The camera stays more or less still, or moves slowly relative to the subject;
+  \item The user can use either an NVIDIA GPU with CUDA support or Google Colab;
+  \item The user is able to draw two bounding boxes on the first frame of each video;
+  \item The user provides the video dataset and holds the right to use it.
+\end{itemize}
+The dataset is made up of real and AI-generated videos, and we expect both the upper and the lower garment to be in view.
+
+
+% ---------------------------------------------------------------------
+\section{Use Cases}
+Here we present the main use cases of the system, which are started either by the Researcher or by the End User. For each use case we give its actors, its pre-conditions and post-conditions, and its basic and alternative flows.
+
+\usecase[tab:uc-frames]{Extract Frames}
+{Researcher}
+{The researcher puts the real and fake videos into the dataset folder and pulls out their frames.}
+{The dataset keeps real and AI-generated videos in two separate folders.}
+{Each video has its own folder of numbered frames.}
+{Videos have to be in one of the supported formats (MP4, MOV, AVI, MKV or WebM).}
+{1 & Researcher starts the frame extraction program with the desired rate and width. & 2 & System finds the videos in the two class folders. \\ \hline
+ & & 3 & System samples every video at 30 fps, resizes its frames and stores them as numbered images. \\ \hline
+ & & 4 & System prints how many frames were saved for each video. \\ \hline}
+{1 & The video fails to open. & 3-A & System reports the error, skips that video and carries on. \\ \hline
+ 1 & The name of the video ends in a space. & 3-B & System removes the trailing space from the output folder name. \\ \hline}
+
+\usecase[tab:uc-annotate]{Annotate Garment Boxes}
+{Researcher}
+{The researcher draws a bounding box around the upper and the lower garment in each video.}
+{The frames are already extracted, and a display is available.}
+{Each annotated video has two garment boxes saved for it.}
+{Has to run on a local machine that has a screen.}
+{1 & Researcher starts the annotation program. & 2 & System displays the first frame of the next video that has no boxes yet. \\ \hline
+ 3 & Researcher drags a box around the upper garment and then around the lower one. & 4 & System draws both boxes and stores them under the name of the video. \\ \hline}
+{3 & Researcher needs to fix an earlier video (Re-annotate Garments). & 4-A & When the redo option is used, System shows the annotated videos again and replaces their boxes. \\ \hline
+ 3 & Researcher passes over a video. & 4-B & System leaves that video without boxes, and later stages ignore it. \\ \hline}
+
+\usecase[tab:uc-segment]{Segment Garments}
+{Researcher, SAM2.1 model}
+{The system creates a mask for each garment in all frames.}
+{The frames are extracted and the garment boxes are drawn. The SAM2.1 checkpoint has been downloaded.}
+{Each frame has a saved mask for both the upper and lower garment.}
+{A GPU that supports CUDA.}
+{1 & Researcher starts segmentation, giving the checkpoint and the configuration file. & 2 & System loads SAM2.1's video predictor. \\ \hline
+ & & 3 & For every video, System passes the two boxes to SAM2.1 on the first frame and spreads the masks across the whole video. \\ \hline
+ & & 4 & System stores every mask together with an overlay image for a sanity check. \\ \hline}
+{1 & The configuration is passed as an absolute file path. & 2-A & System raises a configuration error, so the researcher gives the package-relative name instead. \\ \hline
+ & & 3-A & The GPU runs out of memory: System marks the video as failed and moves on. \\ \hline}
+
+\usecase[tab:uc-pose]{Extract Body Pose}
+{Researcher, MediaPipe Pose}
+{The system estimates the subject's skeleton in each frame.}
+{The frames are already extracted.}
+{Each video gets one pose file with 33 landmarks for every frame.}
+{Matching versions of the pose library and the packages it needs.}
+{1 & Researcher starts the program that extracts the pose. & 2 & System applies MediaPipe Pose to each frame. \\ \hline
+ & & 3 & System turns the landmarks into pixel coordinates and stores them. \\ \hline}
+{ & & 2-A & A frame has no detected person: System saves an empty entry for that frame and keeps going. \\ \hline}
+
+\usecase[tab:uc-track]{Track Garment Points}
+{Researcher, CoTracker3}
+{The system puts points on every garment, follows them across the video and checks how good the tracks are.}
+{The video already has frames and garment masks. The CoTracker3 checkpoint has been downloaded.}
+{The video's tracked trajectories, with visibility for each frame, and a quality report are saved.}
+{A CUDA-capable GPU for CoTracker3; if there is none, the Lucas--Kanade tracker on the CPU.}
+{1 & Researcher starts the seed sampling program (Sample Seed Points). & 2 & System lays an 8$\times$8 grid on each garment mask once every 15 frames and keeps the seed points it finds. \\ \hline
+ 3 & Researcher starts the tracking program. & 4 & Using CoTracker3, System follows every group of points from its seed frame up to the next re-seed frame and saves their positions and visibility. \\ \hline
+ 5 & Researcher starts the quality-control program (Check Tracking Quality). & 6 & System calculates the visibility, mask-containment and jump rates and shows which videos meet the 90\% threshold. \\ \hline}
+{ & & 4-A & The GPU runs out of memory: the researcher repeats the step using the Lucas--Kanade tracker on the CPU (Track with Lucas--Kanade). \\ \hline
+ & & 6-A & A video falls under the threshold: System flags it, and the researcher looks over its trajectories and then fixes or drops it (Review Results Visually). \\ \hline}
+
+\usecase[tab:uc-physics]{Simulate Cloth and Compute Features}
+{Researcher}
+{With a cloth simulation the system predicts where the tracked points should have gone and measures each segment's physics features.}
+{The video has pose landmarks and tracked trajectories that passed quality control.}
+{Saved outputs: fitted material parameters, simulated trajectories and a physics-feature row per video, garment and segment.}
+{None.}
+{1 & Researcher starts the material-fitting program (Fit Cloth Material). & 2 & System fits the stiffness and damping on the first 30\% of the segments and reports the skill on the other 70\%. \\ \hline
+ 3 & Researcher starts the simulation program. & 4 & System runs the mass-spring model on each segment, with its anchors moved by the skeleton, and saves the trajectories it simulates. \\ \hline
+ 5 & Researcher starts the feature program. & 6 & System calculates the residual, strain, drape, gravity-law and acceleration features, scales distances by torso length and saves the feature table. \\ \hline}
+{ & & 4-A & There is no pose at the seed frame of a segment: System skips that segment and marks it missing. \\ \hline
+ & & 6-A & Too few points are visible in a segment: System marks the features affected as missing. \\ \hline}
+
+\usecase[tab:uc-classify]{Train and Evaluate Classifier}
+{Researcher}
+{The classifier is trained on the video-level features, and the system measures how well it tells real videos from AI-generated ones.}
+{Every video in the dataset has a feature table.}
+{A trained classifier is saved along with an evaluation report.}
+{Evaluation is done per video and not per segment.}
+{1 & Researcher starts the analysis program. & 2 & System averages the segment features for each video and reports the AUC and Mann--Whitney test of every feature (Analyse Feature Separation). \\ \hline
+ & & 3 & System tests every feature against confounds, for example how big the subject is in the frame. \\ \hline
+ & & 4 & System fits the L2-regularised logistic regression using leave-one-video-out cross-validation and reports the AUC and accuracy. \\ \hline}
+{ & & 4-A & Videos of one generator are held out: System gives the results on that unseen generator on their own. \\ \hline}
+
+\usecase[tab:uc-report]{Analyse a Video}
+{End User}
+{Through the reporting interface, a user uploads a video and gets back a verdict along with its evidence.}
+{A trained classifier is ready for use.}
+{The verdict, the confidence and the implausible time segments are displayed and can be saved as a report.}
+{The video contains one clothed person who is moving.}
+{1 & User uploads a video file. & 2 & System extracts the frames and displays the first one. \\ \hline
+ 3 & User draws one box around the upper garment and one around the lower. & 4 & System carries out segmentation, pose estimation, tracking, simulation and feature extraction, and shows how far each stage has got. \\ \hline
+ & & 5 & System labels the video using the trained classifier (Classify Video) and displays the verdict, the confidence and the timestamps of the segments that stray furthest from physics. \\ \hline
+ 6 & User saves the report to their device (Download Report). & 7 & System supplies the report file. \\ \hline}
+{1 & The file's video format is not supported. & 2-A & System refuses the file and shows the formats it supports. \\ \hline
+ & & 4-A & The tracking quality is too low: System tells the user that the video cannot be reliably analysed. \\ \hline}
+
+% ---------------------------------------------------------------------
+\section{Hardware and Software Requirements}
+The hardware and software used in the project are given below.
+
+
+\subsection{Hardware Requirements}
+To develop and run the system, the following hardware is needed:
+\begin{itemize}
+  \item A computer that has a CUDA-capable NVIDIA GPU, or the free GPU on Google Colab.
+  \item A minimum of 16\,GB of system RAM.
+  \item Roughly 10\,GB of free disk space, plus room for the dataset and its derived data.
+  \item A screen, which the garment annotation step needs.
+\end{itemize}
+With CoTracker3 handling one group of seed points at a time, it and the Small SAM2.1 model fit on a GPU with about 8\,GB of memory.
+
+\subsection{Software Requirements}
+The software needed to develop the system is listed below:
+\begin{itemize}
+  \item Windows and PowerShell (or Google Colab)
+  \item Python inside a virtual environment
+  \item PyTorch built with GPU (CUDA) support
+  \item SAM2.1 to segment the garments
+  \item MediaPipe to estimate the pose
+  \item CoTracker-3 to track points( Lucas--Kanade as a fallback on the CPU they did not gave satisfactory results )
+  \item A NumPy-based mass-spring cloth simulator
+  \item L2-regularised logistic regression as the classifier
+  \item OpenCV, NumPy, SciPy and Matplotlib
+  \item Git and GitHub, Visual Studio Code, and draw.io to make the design diagrams
+\end{itemize}
+
+
+% ---------------------------------------------------------------------
+\section{Graphical User Interface}\label{sec:gui}
+The four screen are there in reporting interface and user moves through them all in order. The upload screen (Figure~\ref{fig:ui-upload}) is where the user picks a video of a clothed person who is moving. On the second screen (Figure~\ref{fig:ui-annotate}), the user draws a box around the upper garment and another around the lower garment on the first frame, then starts the analysis. During the analysis, a progress screen shows the five phases and the step that is running, first while the garments and body are separated out in each frame (Figure~\ref{fig:ui-isolate}) and later while the cloth motion is checked against the physical simulation (Figure~\ref{fig:ui-simulate}). Finally, the result screen gives the verdict, real (Figure~\ref{fig:ui-real}) or AI-generated (Figure~\ref{fig:ui-fake}), together with a summary of the finished phases, a button for analysing another video and a link for downloading the report.
+
+{\setlength{\intextsep}{4pt plus 2pt minus 2pt}% tighter spacing, so two screens fit on a page
+\fig{ui_upload.png}{0.68}{Upload Video Screen}{The user selects a video of a clothed person in motion to analyse.}{fig:ui-upload}
+
+\fig{ui_annotate.png}{0.68}{Mark the Garments Screen}{The user marks the upper and lower garment on the first frame of the video and starts the analysis.}{fig:ui-annotate}
+
+\fig{ui_isolate.png}{0.68}{Analysis Screen: Isolating the Clothes and the Body}{The analysis in progress, with the garments and the body being isolated in every frame.}{fig:ui-isolate}
+
+\fig{ui_simulate.png}{0.68}{Analysis Screen: Simulating the Cloth}{The analysis in progress, with the motion of the cloth being compared against a physical simulation.}{fig:ui-simulate}
+
+\fig{ui_result_real.png}{0.68}{Result Screen: Real Video}{The verdict for a video whose clothing moves as real fabric would, with the option to download a report or analyse another video.}{fig:ui-real}
+
+\fig{ui_result_fake.png}{0.68}{Result Screen: AI-Generated Video}{The verdict for a video whose clothing breaks the laws of physics.}{fig:ui-fake}
+}
+
+% ---------------------------------------------------------------------
+\section{Database Design}\label{sec:data}
+No database server is used. Each stage instead saves its results as files in an organised data store, which is why an entity-relationship diagram is not needed. In this section we define the stored data and explain how and where each item is kept.
+
+\subsection{Data Dictionary}
+Every data item the system saves, from the input video through to the verdict, is defined in the data dictionary with its fields, their types and what they mean. Unless noted otherwise, positions are in pixels of the resized frames, and feature-table distances are divided by the torso length of the subject.
+
+{\small\renewcommand{\arraystretch}{1.2}
+\begin{longtable}{|>{\raggedright\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}p{3.3cm}|>{\raggedright\arraybackslash}p{2.4cm}|>{\raggedright\arraybackslash}p{6.1cm}|}
+\caption{Data Dictionary}\label{tab:datadict} \\
+\hline
+\textbf{Data item} & \textbf{Field} & \textbf{Type} & \textbf{Description} \\ \hline
+\endfirsthead
+\hline
+\textbf{Data item} & \textbf{Field} & \textbf{Type} & \textbf{Description} \\ \hline
+\endhead
+\textbf{Video} & class & Text & Real or AI-generated \\ \cline{2-4}
+ & name & Text & Name of the video (unique per class) \\ \cline{2-4}
+ & file & Video file & Original video, in MP4, MOV, AVI, MKV or WebM format \\ \hline
+\textbf{Frame} & frame number & Integer & Index of the frame in the video, starting at 0, at 30 fps \\ \cline{2-4}
+ & image & JPEG image & Colour frame scaled to a width of 512 pixels, with the aspect ratio kept \\ \hline
+\textbf{Garment box} & garment & Text & Upper or lower \\ \cline{2-4}
+ & x\textsubscript{min}, y\textsubscript{min}, x\textsubscript{max}, y\textsubscript{max} & Integer (px) & Corners of the box drawn around the garment on the first frame \\ \hline
+\textbf{Garment mask} & frame number & Integer & Frame that the mask is for \\ \cline{2-4}
+ & garment & Text & Upper or lower \\ \cline{2-4}
+ & mask & Binary image & 255 for garment pixels and 0 for the rest \\ \hline
+\textbf{Pose landmark} & frame number & Integer & Frame that the landmark is for; left empty if no person is detected \\ \cline{2-4}
+ & landmark & Text & One of 33 points on the body, e.g.\ left shoulder or right hip \\ \cline{2-4}
+ & x, y & Real (0--1) & Position as a fraction of the frame's width and height \\ \cline{2-4}
+ & z & Real & Depth measured from the hips \\ \cline{2-4}
+ & visibility & Real (0--1) & Chance that the landmark can be seen \\ \cline{2-4}
+ & x\textsubscript{px}, y\textsubscript{px} & Real (px) & Pixel position in the resized frame \\ \hline
+\textbf{Seed points} & garment & Text & Upper or lower \\ \cline{2-4}
+ & seed frame & Integer & Frame where the group was sampled (every 15 frames) \\ \cline{2-4}
+ & points & List of (x, y) (px) & Grid points(8$\times$8) that fall inside the garment mask \\ \hline
+\textbf{Trajectory point} & garment, seed frame & Text, Integer & Garment and segment that own the point \\ \cline{2-4}
+ & point id & Integer & Number of the point inside its seed group \\ \cline{2-4}
+ & frame & Integer & Frame in which this position occurs \\ \cline{2-4}
+ & x, y & Real (px) & Position of the point as tracked \\ \cline{2-4}
+ & visible & Boolean & True if the confidence of the tracker is 0.6 or more \\ \hline
+\textbf{Quality report} & video, garment & Text & Video and garment checked \\ \cline{2-4}
+ & points, segments & Integer & How many points were tracked and how many seed segments \\ \cline{2-4}
+ & visibility rate & Real (0--1) & Fraction of point-frames marked visible \\ \cline{2-4}
+ & mask-containment rate & Real (0--1) & Fraction of point-frames that lie inside the garment mask \\ \cline{2-4}
+ & jump rate & Real (0--1) & Fraction of frame-to-frame moves that are implausibly large \\ \cline{2-4}
+ & status & Text & Pass, or review if any rate is under 90\% \\ \hline
+\textbf{Material fit} & gravity & Real (px/s\textsuperscript{2}) & One gravity value shared by all videos \\ \cline{2-4}
+ & stiffness, damping & Real & Material fitted for this video and garment \\ \cline{2-4}
+ & skill & Real & Error of the rigid baseline over the simulation error, on the held-out 70\% \\ \cline{2-4}
+ & contrast & Real & Best skill over the median skill of all the materials that were tried \\ \cline{2-4}
+ & at boundary & Boolean & True if the best material sits on the edge of the search range \\ \hline
+\textbf{Simulated trajectory point} & point id, frame & Integer & Same keys as in the observed trajectory \\ \cline{2-4}
+ & x, y & Real (px) & Position the cloth simulation predicts \\ \hline
+\textbf{Segment features} & video, class, garment, seed frame & Text, Integer & Keys that identify one feature-table row \\ \cline{2-4}
+ & visible fraction & Real (0--1) & Visible share of the segment's point-frames \\ \cline{2-4}
+ & body scale & Real (px) & Median torso length over the video, used to normalise values \\ \cline{2-4}
+ & residual mean, median & Real & Gap between simulated and observed points, measured in torso lengths \\ \cline{2-4}
+ & strain, strain rate & Real & Relative stretch between neighbouring points and how fast it changes \\ \cline{2-4}
+ & drape angle mean, spread & Real (degrees) & Angle between hanging edges and vertical \\ \cline{2-4}
+ & extreme hang angle & Real (degrees) & The hang angle's 95th percentile \\ \cline{2-4}
+ & inversion rate & Real (0--1) & Fraction of samples where a hanging edge is pointing upward \\ \cline{2-4}
+ & acceleration mean, spread & Real & Acceleration magnitude of the points, in torso lengths per s\textsuperscript{2} \\ \cline{2-4}
+ & material fit fields & Real & The garment's fitted stiffness, damping, skill and contrast \\ \hline
+\textbf{Video features} & video, class & Text & The video and its actual class \\ \cline{2-4}
+ & feature values & Real & Average of every segment feature across the video \\ \hline
+\textbf{Verdict} & video & Text & Video analysed \\ \cline{2-4}
+ & verdict & Text & Real or AI-generated \\ \cline{2-4}
+ & confidence & Real (0--1) & Probability that the classifier gives to the verdict \\ \cline{2-4}
+ & implausible segments & List & Start and end time (s), garment and broken property for the segments that stray most from physics \\ \hline
+\textbf{Evaluation report} & feature AUC, p-value & Real & Class separation given by each feature, and its Mann--Whitney significance \\ \cline{2-4}
+ & classifier AUC, accuracy & Real (0--1) & Classifier performance under leave-one-video-out testing \\ \hline
+\textbf{Failure log} & video, stage & Text & The video and stage that failed \\ \cline{2-4}
+ & error & Text & Error message, letting the batch go on and the video be run again \\ \hline
+\end{longtable}}
+
+\subsection{Data Storage Design}
+For every data item, the storage design records its format, how finely it is split, where it is kept, and which stages write and read it. Store follow these rules:
+\begin{itemize}
+  \item Store will split in class then by video.
+  \item One stage will write given data item ever.
+  \item Mask and frames will take their 0-padded number as a name.
+  \item Mark missing to missing data instead of left out.
+  \item As of privacy concerns, store will stay on user device or own cloud.
+\end{itemize}
+Results that covered whole dataset ( feature table or trained classifier ) will be kept at dataset level. As only on stage is allowed to write each item, so running stage will never change other stage output , saving missing data as miss let tell later stage apart from real zero.
+
+{\small\renewcommand{\arraystretch}{1.2}
+\begin{longtable}{|>{\raggedright\arraybackslash}p{2.0cm}|>{\raggedright\arraybackslash}p{2.2cm}|>{\raggedright\arraybackslash}p{2.0cm}|>{\raggedright\arraybackslash}p{2.2cm}|>{\raggedright\arraybackslash}p{2.2cm}|>{\raggedright\arraybackslash}p{2.5cm}|}
+\caption{Data Storage Design}\label{tab:storage} \\
+\hline
+\textbf{Data item} & \textbf{Format} & \textbf{Granularity} & \textbf{Location} & \textbf{Written by} & \textbf{Read by} \\ \hline
+\endfirsthead
+\hline
+\textbf{Data item} & \textbf{Format} & \textbf{Granularity} & \textbf{Location} & \textbf{Written by} & \textbf{Read by} \\ \hline
+\endhead
+\textbf{Videos} & MP4, MOV, AVI, MKV, WebM & One per video & Class folder & Researcher or user upload & Frame extraction \\ \hline
+\textbf{Frames} & JPEG, numbered & Per frame & Video area & Frame extraction & Segmentation, pose, tracking, review \\ \hline
+\textbf{Garment boxes} & Structured record & Per video & Dataset level, keyed by class and video & Annotation & Segmentation \\ \hline
+\textbf{Garment masks} & Binary PNG & Per frame and garment & Video area, by garment & Segmentation & Seeding, quality control, review \\ \hline
+\textbf{Pose landmarks} & Structured record & Per video, all frames & Video area & Pose estimation & Fitting, simulation, features, review \\ \hline
+\textbf{Seed points} & Structured record & Per video & Video area & Seed sampling & Point tracking \\ \hline
+\textbf{Trajectories} & Structured record, by segment & Per video & Video area & Point tracking & Quality control, fitting, simulation, features \\ \hline
+\textbf{Quality report} & Structured record & Per video and garment & Dataset level & Quality control & Researcher, later stages \\ \hline
+\textbf{Material fits} & Structured record & Per video and garment & Dataset level & Material fitting & Simulation, features \\ \hline
+\textbf{Simulated trajectories} & Structured record, by segment & Per video & Video area & Cloth simulation & Features, review \\ \hline
+\textbf{Feature table} & Table (CSV) & One row per video, garment and segment & Dataset level & Feature extraction & Decision subsystem \\ \hline
+\textbf{Video features} & Table (CSV) & One row per video & Dataset level & Video aggregation & Classifier, separation analysis, evaluation \\ \hline
+\textbf{Trained classifier} & Model parameters & One & Dataset level & Classifier training & Classifier, for each new video \\ \hline
+\textbf{Verdict and report} & Structured record, downloadable report & Per video & Video area & Classifier, reporting interface & Result screen, user \\ \hline
+\textbf{Evaluation reports} & Text report and plots & Per run & Dataset level & Separation analysis, evaluation & Researcher \\ \hline
+\textbf{Failure logs} & Text & Per stage & Dataset level & Every stage & Researcher \\ \hline
+\end{longtable}}
+
+% ---------------------------------------------------------------------
+\section{Risk Analysis}\label{sec:risk}
+Detect fake Ai videos by physics feature is both engineering and open research question. So project carries research risk on top of technical one. Below are list of main risk and how we tackle them.
+
+\subsection{Technical Risks}
+Technical risk come from videos , hardware and software on which that pipeline runs on and last but not least from simplified physics model. Table~\ref{tab:tech-risks} pairs each mitigation and most of these are already built into pipeline.
+
+\begin{table}[H]
+\centering
+\caption{Technical Risks and Their Mitigation}\label{tab:tech-risks}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\linewidth}{|>{\raggedright\arraybackslash}p{3.2cm}|L|L|}
+  \hline
+  \textbf{Risk} & \textbf{Description} & \textbf{Mitigation} \\ \hline
+  Small subjects and two-dimensional video & If the subject looks small in the frame, minor errors in the masks and landmarks become a big share of the garment, and the video captures three-dimensional cloth only as flat two-dimensional motion & A minimum subject size for the dataset, plus a visual check of the masks and pose of every video \\ \hline
+  GPU memory & Both the segmentation model and the point tracker push a laptop-class GPU near its limit & Using the Small SAM2.1 model, tracking a single group of seed points at once, handling one video at a time and freeing memory after each, the Lucas--Kanade CPU tracker, and the Colab option \\ \hline
+  Environment and library problems & The pose library only runs with particular versions of the libraries it relies on, and after a crash the GPU driver may hang and throw false out-of-memory errors & Pinned library versions, a documented installation order and the troubleshooting log \\ \hline
+  Tracking noise & With a small subject, a tracker jitter of only one or two pixels is a big part of the distance between neighbouring points, and the second difference of positions makes this worse & Automatic quality checks, measuring visible positions only, smoothing before any differences are taken, and a minimum subject size \\ \hline
+  Physics model fit & A two-dimensional mass-spring model may predict real cloth no better than cloth stuck to the body & Picking materials by how much skill they show over the rigid baseline, and adding features like the gravity law that hold for all fabrics and need no simulation \\ \hline
+\end{tabularx}
+\end{table}
+
+\subsection{Research Risks}
+So our largest risk is that what if physics features will not be able to detect fake and real videos apart. With only 9 real and 5 fake videos , small or tightly dressed or framing difference between classes , classifier might learn that differences instead of physics. Our response is the matched dataset of Chapter~\ref{ch:method}, with videos from several generators and subjects big enough to track reliably.
+
+\subsection{Ethical and Legal Risks}
+There are three ethical and legal risks. A wrong accusation could hurt person in real video, so each verdict comes with its evidence and should never be the sole basis for decision. Videos of real people may fall under copyright and privacy law, so we keep only videos we may use and publish none of them. Lastly, generator developers could use fully published features to dodge detection, which is why this report describes the features only in as much detail as their evaluation needs.
+
+\subsection{Schedule Risks}
+Problems with environment , libraries might consume a lot of development time, so that is why Colab notebook, setup guide and trouble shooting log cut this time out. The second risk is the matched dataset, which all later work relies on, so the FYP-II plan in Chapter~\ref{ch:conclusion} begins collecting it in week one.
+
+% ---------------------------------------------------------------------
+\section{Conclusion}
+In this chapter we laid out what the system has to do and how well it has to do it, covering its features, functional and non-functional requirements, quality attributes, assumptions and eight main use cases. We had also describe required software and hardware , screen of interface and store data. According to the risk analysis, the small and uneven dataset is the main risk. Chapters~\ref{ch:method} and~\ref{ch:design} build the approach and the design on top of these requirements.

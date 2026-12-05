@@ -1,0 +1,75 @@
+% Introduction paragraphs copied verbatim from "Deliverable II AI Fake Video Det.docx";
+% sections follow the FAST FYP report template.
+\chapter{Introduction}\label{ch:intro}
+
+Video generators such as Sora, Runway, Kling, Pika and Veo have, in essence, sharpened very quickly. In the short time, AI-generated video has gone from clips that were obviously artificial to footage that, at normal speed, is very hard to tell apart from real loggings; in turn potentially, this is making it easy to fake convincing videos of real-looking people and events, so the question behind this project grows more urgent: given one video, how can, in effect, seemingly we tell whether any further real camera recorded it or an AI model made it?
+
+Most detectors today look at appearance. Under these conditions, a neural network is, in effect, trained to spot the visual flaws a particular generator tends to leave, such as blurred edges, flickering textures or warped backgrounds. Building on this observation, such a detector is frequently tied to the generator it was trained on, such as when a new or sharpened model comes out, those flaws disappear and its accuracy collapses.
+
+A second route is taken by that project, and rather of chasing surface flaws that are changing from one model to the next, it applies something no generator can (to some degree) mostly avoid, namely real footage always obeys the laws of physics, while no physics engine is had by current generators and only anticipate the next set of pixels, to a significant degree. Taken together, cloth is employed by the project to test this. Fabric is widely not rigid, has no fixed shape, and keeps reacting to gravity, to the body's motion and to contact with the body; this is making cloth very informative, and very hard for a generator to fake well. Against this backdrop, current video models are largely known to get it wrong: clothes sometimes are moving separately from the body, stretch in unnatural ways, or reveal folds that are appearing and vanish between frames, in real-world scenarios.
+
+Measurement and prediction are, in fact, being combined by this strategy; this structure is finding the clothing on a moving person in the video and measures how the fabric is changing shape from frame to frame, applying physics formulas and a cloth simulation driven by the body, so all these measurements go into a machine-learning classifier that is deciding whether the video is real or AI-generated, and a confidence score is also reported by this architecture and the timestamps where the cloth behaves implausibly, so that its decision can (to a meaningful extent) be verified and explained alternatively of being taken on trust.
+
+% ---------------------------------------------------------------------
+\section{Purpose of This Document}
+This document is Deliverable III of the project. Chapters 2 to 6 describe the complete system, and Chapters 7, 9 and 10 describe the prototype built in FYP-I, the results it produced and the plan for FYP-II.
+
+The research question is whether the physical plausibility of clothing motion can tell real videos of people apart from AI-generated ones, whatever generator made them. 
+% ---------------------------------------------------------------------
+\section{Intended Audience}
+This document has three groups of readers. The supervisor and the evaluation panel use it to judge the project's progress, its approach and its design. The project team uses its requirements and design as a reference while building and evaluating the system. Researchers in media forensics may want to build on the physics-based approach, so the document states the method and its assumptions plainly.
+
+% ---------------------------------------------------------------------
+\section{Definitions, Acronyms, and Abbreviations}
+Definitions of the key terms used in this report, together with expansions of its abbreviations and acronyms, are given below.
+
+\subsection{Definitions}
+The key terms used throughout this report are defined in Table~\ref{tab:definitions}.
+\begin{table}[H]
+\centering
+\caption{Definitions of Key Terms}\label{tab:definitions}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\linewidth}{|>{\raggedright\arraybackslash}p{3.6cm}|L|}
+  \hline
+  \textbf{Term} & \textbf{Meaning} \\ \hline
+  Deepfake & A video in which a person's appearance or actions have been synthesised or manipulated by an AI model \\ \hline
+  Generator & A generative AI model that produces video, such as a text-to-video model \\ \hline
+  Pretrained model & A neural network trained by others on large datasets and used here without further training \\ \hline
+  Segmentation & Labelling the pixels of an image or video that belong to an object, such as a garment \\ \hline
+  Point tracking & Following chosen points on an object from frame to frame through a video \\ \hline
+  Pose estimation & Locating the joints (landmarks) of the human body in an image \\ \hline
+  Landmark & One of the 33 body points returned by the pose estimation model \\ \hline
+  Mask & A binary image marking the pixels that belong to a garment \\ \hline
+  Bounding box & A rectangle drawn around a garment to tell the segmentation model what to segment \\ \hline
+  Seed points & Points sampled on a garment mask from which tracking starts \\ \hline
+  Trajectory & The positions of one tracked point over the frames of a video \\ \hline
+  Mass-spring model & A cloth model of particles joined by springs, moved by gravity, spring forces and damping \\ \hline
+  Residual & The distance between where the simulation predicts a point should be and where it was observed \\ \hline
+  Skill & How much better the cloth simulation is, to be sure, projecting the gathered motion than a rigid baseline that follows the body \\ \hline
+\end{tabularx}
+\end{table}
+
+\subsection{Acronyms and Abbreviations}
+The abbreviations and acronyms used in this report are expanded in Table~\ref{tab:acronyms}.
+\begin{table}[H]
+\centering
+\caption{Acronyms and Abbreviations}\label{tab:acronyms}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\linewidth}{|>{\raggedright\arraybackslash}p{3.6cm}|L|}
+  \hline
+  \textbf{Acronym} & \textbf{Meaning} \\ \hline
+  AI & Artificial Intelligence \\ \hline
+  AUC & Area under the ROC curve, a measure of how well a feature or classifier separates two classes \\ \hline
+  QC & Quality control of the tracked points \\ \hline
+  fps & Frames per second \\ \hline
+  GPU & Graphics Processing Unit \\ \hline
+  GUI & Graphical User Interface \\ \hline
+  FR & Functional Requirement \\ \hline
+  SDG & Sustainable Development Goal \\ \hline
+  FYP & Final Year Project \\ \hline
+\end{tabularx}
+\end{table}
+
+% ---------------------------------------------------------------------
+\section{Conclusion}
+This chapter explained why detectors that learn the flaws of particular generators keep falling behind and proposed checking instead whether the clothes in a video move like real fabric. The remaining chapters are arranged as follows. Chapter~\ref{ch:vision} gives the vision, problem, goals and scope. Chapter~\ref{ch:literature} reviews related research. Chapter~\ref{ch:srs} lists the requirements, Chapter~\ref{ch:method} explains the approach and methodology, and Chapter~\ref{ch:design} presents the design. Chapter~\ref{ch:impl} covers the implementation of the prototype, Chapter~\ref{ch:results} presents and discusses the results, and Chapter~\ref{ch:conclusion} gives the conclusions and the plan for FYP-II.

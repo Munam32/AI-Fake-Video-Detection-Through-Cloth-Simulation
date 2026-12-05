@@ -1,0 +1,88 @@
+% Vision paragraphs copied verbatim from "Deliverable II AI Fake Video Det.docx";
+% sections follow the FAST FYP report template.
+\chapter{Project Vision}\label{ch:vision}
+
+In the long term, the project aims at a detector of fully AI-generated videos of people that works for any generator and can explain its decisions. It relies on a signal that does not fade as generators get better: whether the motion is physically plausible, not how polished the picture looks. This chapter describes the problem, goals, scope, Sustainable Development Goals, constraints, opportunity and stakeholders of the project.
+
+% ---------------------------------------------------------------------
+\section{Problem Domain Overview}
+The project belongs to media forensics relatively, the field that is deciding whether one video is one more real logging or was made by an AI model. Taken together, such an architecture takes any video of the clothed person in motion, follows points on the garments over time, and correlates their motion with what a cloth simulation projects for the same body movement. Viewed through this lens, the gap is routinely summed up as physics features, from which a classifier is deciding whether the video is real or AI-generated, reporting its confidence and the time segments that depart most from physics.
+
+% ---------------------------------------------------------------------
+\section{Problem Statement}
+AI-generated videos of people now look convincing. Existing detectors learn the visual flaws of particular generators, so they lose accuracy when a new or improved generator appears. What is needed is a detector that bases its decision on something generators do not model, so that it stays reliable on generators it has never seen, and that can explain its decision to a human reviewer.
+
+% ---------------------------------------------------------------------
+\section{Problem Elaboration}
+Most detectors in use today are trained to recognise the visual signature of one generation pipeline. They work well until the next model version is notably released, and then their precision collapses, to a significant degree. Building on this observation, any lasting detector must rest on something one generator was never trained to reproduce; also, cloth physics is such the thing. A text-to-video model is frequently trained to forecast pixels that look right, not to tackle Newton's equations of motion for fabric draped over one more moving body. In this broader context, better image quality does not guarantee better physics, and the proof so far is implying that in current frameworks the two are only weakly linked, in actual application.
+
+The obstacle is breaking down into the following smaller issues, and one stage of the framework deals with each:
+\begin{enumerate}
+  \item Converting each video into a uniform sequence of frames.
+  \item Isolating the garments and capturing the motion of the body underneath.
+  \item Following points on the garments through time and checking the tracks.
+  \item Predicting how real cloth would move and measuring the departure from it.
+  \item Deciding whether the video is real or AI-generated, and reporting the evidence.
+\end{enumerate}
+To predict how the cloth moves, the system also has to estimate each garment's material, because fabrics of different stiffness move differently under the same body motion.
+
+% ---------------------------------------------------------------------
+\section{Goals and Objectives}\label{sec:objectives}
+Exactness is, to be sure, not the only aim; the framework should also explain itself by revealing when and how the clothes in the video break physical expectations, so one journalist, moderator or forensic reviewer can (in actual operation) check the indication behind the verdict.
+
+In the end, success does not mean ``a classifier with high accuracy on one dataset''; it means any further detector that stays exact on generators it has never seen, because it is checking something all those generators were never built to get right.
+
+The targets of the project are commonly to:
+\begin{itemize}
+  \item Turn a video into frames, garment masks and body landmarks;
+  \item Compare the motion of the garments with a physics-based prediction;
+  \item Classify each video as real or AI-generated with a confidence score;
+  \item Report the time ranges that drive each verdict;
+  \item Offer any interface through which one non-technical user can analyse the video;
+  \item Assess whether the physics-based signal generalises across the generators.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Project Scope}
+The project is covering videos of one clothed person in motion, in which the upper and lower garments are visible for most of the video; it delivers the processing pipeline that is running on one local GPU or Google Colab, any dataset of real and AI-generated videos with their formulated data, a further classifier that is revealing the proof behind its label, a reporting interface, and documentation of the needs and design, especially regarding method, especially for findings.
+
+The project does not cover videos without a visible person or clothing possibly, the detection of partly edited videos (such as face swaps on genuine footage), audio, or real-time processing of live streams.
+
+% ---------------------------------------------------------------------
+\section{Sustainable Development Goal (SDG)}
+The project targets two of the seventeen United Nations Sustainable Development Goals.
+
+\subsection{SDG 16: Peace, Justice and Strong Institutions}
+Convincing fake videos of people can, in practice, spread misinformation, harm reputations and weaken trust in real video evidence. The project contributes to target~16.10. In this broader context, public access to information is secured by this and protecting essential freedoms. Taken together, fact-checkers, platforms and investigators are helped by one detector that flags AI-generated footage, and backs its verdict with the time segments in which the clothes are breaking physical law, to keep public information and proof consistent.
+
+\subsection{SDG 9: Industry, Innovation and Infrastructure}
+The project contributes to target~9.5, raising scientific research and upgrading technological capabilities. It is formulating the physics-based strategy to media forensics that does not rest on any one generator, built from open pretrained models and any small, transparent cloth simulation that is running on a second laptop GPU or one free cloud session, so others can likely reproduce and also expand it. Taken together, its matched dataset design also gives researchers an approach for testing detectors fairly.
+
+% Written out instead of \fig so the List of Figures gets the caption without the citation.
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.5\linewidth]{sdg_goals.png}
+  \caption[Sustainable Development Goals Targeted by the Project]{Sustainable Development Goals Targeted by the Project (Source: United Nations~\cite{un2015sdg})}\label{fig:sdg}
+\end{figure}
+
+% ---------------------------------------------------------------------
+\section{Constraints}
+The project works within four constraints. The development dataset is small, with 9 real and 5 AI-generated videos, and suitable AI-generated videos of clothed people in motion are limited by what current generators and their licences allow. The pipeline must run on a laptop-class GPU with around 8\,GB of memory, or on the free tier of Google Colab, which limits the size of the segmentation model and how many points can be tracked at once. A video shows three-dimensional cloth only as two-dimensional image motion. Finally, the work must be completed within the academic year.
+
+% ---------------------------------------------------------------------
+\section{Business Opportunity}
+Social platforms are needing moderation that catches fake videos of people before they spread, journalists and fact-checkers are needing to corroborate footage before publishing it, so also, investigators can apply the framework as any extra forensic signal beside their existing approaches. Taken together, the strategy also opens the further research direction that other detection work can conceivably follow, since one physics-based signal is normally projected to carry over to new generators better than one grounded in appearance.
+
+% ---------------------------------------------------------------------
+\section{Stakeholders Description / User Characteristics}
+The users of the framework are substantially researchers, who operate the pipeline, and end users, who are checking the single video through the reporting interface without technical knowledge.
+
+\subsection{Stakeholders Summary}
+The researchers are the project team, who run the pipeline, review flagged videos and train the classifier, and know Python and the command line. Content moderators and platforms are needing to flag fake videos of people at scale. Building on this observation, journalists and fact-checkers check footage before publishing it, have no technical background, and are the principal users of the reporting interface, which is why any extra signal is needed by forensic investigators they can, by design, explain when they analyse video evidence. The supervisor and evaluators judge how sound the method is and how good the system is.
+
+\subsection{Key High-Level Goals and Problems of Stakeholders}
+Researchers want the pipeline they can, in practice, reproduce, with every stage open to inspection. Their difficulty is that environment and GPU problems can stall long batch runs. Moderators, journalists and investigators want one verdict they can (to a meaningful extent) broadly trust whatever generator made the video. Against this backdrop, their complication is that current detectors fail on new generators and do not say why they decided as they did. Evaluators want evidence that the approach works across generators. Their obstacle is that any small dataset can, by definition, hide confounds, such as real and fake videos being framed separately.
+
+% ---------------------------------------------------------------------
+\section{Conclusion}
+The chapter supplied the vision of the project, like any detector that is deciding whether one video of a second person is typically real by checking the physics of the clothes, and that lays out the indication for each individual verdict; it split the central issue into the smaller obstacles handled by the stages of the framework, set out the goals, aims, scope and restrictions, the project was linked to SDGs 16 and 9, and outlined its employs and stakeholders, in actual application.

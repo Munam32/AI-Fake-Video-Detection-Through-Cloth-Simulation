@@ -1,0 +1,186 @@
+% =====================================================================
+\chapter{Experimental Results and Discussion}\label{ch:results}
+% =====================================================================
+
+This chapter reports the results of Phases~1 to~3 on the project's 14-video dataset. It does not yet evaluate whether real and AI-generated videos can be told apart, because that requires the physics features of Phase~4, the classifier of Phase~5 and a larger, matched dataset, all of which belong to FYP-II. Instead it answers the question these later phases depend on: does the pipeline produce garment trajectories that are reliable enough to measure physics on?
+
+% ---------------------------------------------------------------------
+\section{Experimentation Overview}
+Four questions are addressed by the experiments:
+\begin{enumerate}
+  \item Do segmentation and position estimation accurately depict the body and clothing in each frame?
+  \item Is it possible to precisely locate points on the clothing applying the video?
+  \item To what extent is tracking raised by the primary Phase~3 design choices (tracker, visibility threshold, re-seeding)?
+  \item Where and why does the pipeline still fail?
+\end{enumerate}
+Tracking reliability is measured with the visibility and mask-containment rates defined in Section~\ref{sec:impl-qc}, per video and garment, giving 28 garment tracks in total. A garment track passes when both rates are at least 90\%.
+
+% ---------------------------------------------------------------------
+\section{Dataset}\label{sec:res-dataset}
+The dataset contains 14 short videos of a single person moving: 9 real videos of sports and exercise, and 5 AI-generated videos of dancing, jumping and badminton. Table~\ref{tab:res-dataset} summarises their properties after frame extraction.
+
+\begin{table}[H]
+\caption{Dataset Used in the Experiments}\label{tab:res-dataset}
+\begin{tabularx}{\linewidth}{|>{\raggedright\arraybackslash}p{2.7cm}|>{\centering\arraybackslash}p{1.1cm}|L|>{\centering\arraybackslash}p{1.1cm}|>{\centering\arraybackslash}p{1.45cm}|>{\centering\arraybackslash}p{1.3cm}|>{\centering\arraybackslash}p{1.95cm}|}
+\hline
+\textbf{Group} & \textbf{Videos} & \textbf{Source resolution} & \textbf{Frame rate} & \textbf{Duration} & \textbf{Frames per video} & \textbf{Extracted size} \\ \hline
+Real & 9 & $1280 \times 720$ & 30 fps & 5.0\,s & 150 & $512 \times 288$ \\ \hline
+AI-generated (portrait) & 2 & $1080 \times 1896$, $1080 \times 1642$ & 30 fps & 5.0\,s & 150 & $512 \times 899$, $512 \times 778$ \\ \hline
+AI-generated (landscape) & 3 & $1280 \times 720$ & 24 fps & 5.4\,s & 129 & $512 \times 288$ \\ \hline
+Total & 14 & & & & 2{,}037 frames & \\ \hline
+\end{tabularx}
+\end{table}
+
+The real and AI-generated groups differ in more than their origin. Three of the AI-generated videos are captured at 24 fps, and two are in portrait orientation. One 15-frame chunk of those films lasts 0.625\,s rather than 0.5\,s since the frame extractor preserves original frames, and the individuals also appear at varying sizes. The tracking findings are unaffected by these variations, however a feature might divide the groups based on framing or frame rate rather than cloth physics.
+
+% ---------------------------------------------------------------------
+\section{Segmentation and Pose Results}
+SAM2.1 produced a binary mask for both garments in all 2{,}037 frames (4{,}074 masks, none empty), and MediaPipe detected a skeleton with 33 landmarks in every frame (Table~\ref{tab:res-segpose}). Figures~\ref{fig:res-real-overlay} and~\ref{fig:res-fake-overlay} show, from left to right, the garment masks, the pose skeleton and the tracked points on a real and an AI-generated video.
+
+\begin{table}[H]
+\caption{Segmentation and Pose Results}\label{tab:res-segpose}
+\begin{tabularx}{\linewidth}{|>{\raggedright\arraybackslash}p{6.4cm}|L|}
+\hline
+\textbf{Measure} & \textbf{Result} \\ \hline
+Masks produced & 4{,}074 / 4{,}074 (100\%), none empty \\ \hline
+Upper and lower mask overlap & Mean 0.27\%, above 5\% in only 2 frames of one video (maximum 25.5\%) \\ \hline
+Masks lying on the person & 25 / 28, three lower-garment masks cover the wrong object \\ \hline
+Frames with a detected skeleton & 2{,}037 / 2{,}037 (100\%) \\ \hline
+Mean upper-garment mask area, real videos & 1{,}710 to 4{,}595 pixels \\ \hline
+Mean lower-garment mask area, real videos (excluding the failed mask) & 954 to 4{,}357 pixels \\ \hline
+\end{tabularx}
+\end{table}
+
+\fig{res_real_overlay.png}{1.0}{Masks, Skeleton and Tracked Points, Real Video ``Man Boxing'', Frame 40}{}{fig:res-real-overlay}
+
+\fig{res_fake_overlay.png}{1.0}{Masks, Skeleton and Tracked Points, AI-Generated Video ``Man Jumping (2)'', Frame 40}{}{fig:res-fake-overlay}
+
+The garments of the real subjects are small: an upper garment covers at most about 4{,}600 pixels of a $512 \times 288$ frame. Tracked points on such garments are only a few pixels apart, so tracker noise is a large share of any movement, which is why the new dataset selects larger subjects.
+
+% ---------------------------------------------------------------------
+\section{Point Tracking Results}
+Re-seeding every 15 frames placed 10{,}929 seed points on the 28 garment tracks (7{,}819 on real videos and 3{,}110 on AI-generated ones), all inside their masks. CoTracker3 tracked every point over its segment, giving 162{,}573 position entries. Table~\ref{tab:res-pervideo} gives the quality results per video, Table~\ref{tab:res-totals} the totals, and Figure~\ref{fig:res-qc} the visibility and containment of each garment track against the 90\% pass threshold.
+
+\begin{longtable}{|>{\raggedright\arraybackslash}p{1.1cm}|>{\raggedright\arraybackslash}p{3.75cm}|>{\centering\arraybackslash}p{2.0cm}|>{\centering\arraybackslash}p{2.1cm}|>{\centering\arraybackslash}p{2.0cm}|>{\centering\arraybackslash}p{2.2cm}|}
+\caption{Tracking Quality per Video (U = Upper Garment, L = Lower Garment)}\label{tab:res-pervideo} \\
+\hline
+\textbf{Group} & \textbf{Video} & \textbf{Points U / L} & \textbf{Visibility \% U / L} & \textbf{In mask \% U / L} & \textbf{Status U / L} \\ \hline
+\endfirsthead
+\hline
+\textbf{Group} & \textbf{Video} & \textbf{Points U / L} & \textbf{Visibility \% U / L} & \textbf{In mask \% U / L} & \textbf{Status U / L} \\ \hline
+\endhead
+Real & Man boxing & 444 / 491 & 78.4 / 99.5 & 90.6 / 98.0 & Review / Pass \\ \hline
+Real & Man doing ghost rope & 420 / 528 & 100.0 / 100.0 & 98.8 / 98.3 & Pass / Pass \\ \hline
+Real & Man doing knee thrust & 368 / 394 & 79.5 / 93.5 & 88.6 / 94.9 & Review / Pass \\ \hline
+Real & Man doing side lunges & 407 / 339 & 91.3 / 94.9 & 95.0 / 93.1 & Pass / Pass \\ \hline
+Real & Man exercising & 456 / 530 & 87.7 / 100.0 & 95.0 / 97.2 & Review / Pass \\ \hline
+Real & Man high knee jumping & 454 / 366 & 92.4 / 90.3 & 92.9 / 77.9 & Pass / Review \\ \hline
+Real & Man jumping & 487 / 579 & 100.0 / 100.0 & 99.3 / 98.9 & Pass / Pass \\ \hline
+Real & Man playing basketball (1) & 405 / 368 & 96.7 / 99.7 & 95.7 / 97.8 & Pass / Pass$^{\dagger}$ \\ \hline
+Real & Man playing basketball & 383 / 400 & 91.3 / 89.3 & 94.2 / 86.5 & Pass / Review \\ \hline
+AI & Little girl dancing & 405 / 393 & 77.7 / 97.1 & 89.5 / 95.0 & Review / Pass \\ \hline
+AI & Man dancing & 250 / 103 & 66.9 / 95.9 & 80.3 / 90.7 & Review / Pass$^{\dagger}$ \\ \hline
+AI & Man jumping (2) & 380 / 265 & 99.8 / 99.9 & 96.1 / 93.6 & Pass / Pass \\ \hline
+AI & Man jumping & 243 / 352 & 93.4 / 91.2 & 95.5 / 95.1 & Pass / Pass$^{\dagger}$ \\ \hline
+AI & Man playing badminton & 347 / 372 & 82.0 / 81.6 & 89.5 / 93.2 & Review / Review \\ \hline
+\multicolumn{6}{|>{\raggedright\arraybackslash}p{14.7cm}|}{\footnotesize $^{\dagger}$Despite passing the quality check, these garment trajectories are invalid because the lower-garment mask covers the incorrect item.} \\ \hline
+\end{longtable}
+
+\begin{table}[H]
+\caption{Tracking Quality Totals}\label{tab:res-totals}
+\begin{tabularx}{\linewidth}{|L|>{\centering\arraybackslash}p{1.9cm}|>{\centering\arraybackslash}p{1.1cm}|>{\centering\arraybackslash}p{1.3cm}|>{\centering\arraybackslash}p{1.9cm}|>{\centering\arraybackslash}p{1.8cm}|>{\centering\arraybackslash}p{1.7cm}|}
+\hline
+\textbf{Group} & \textbf{Garment tracks} & \textbf{Pass} & \textbf{Review} & \textbf{Mean visibility} & \textbf{Mean in mask} & \textbf{Tracked points} \\ \hline
+All & 28 & 19 & 9 & 91.8\% & 93.3\% & 10{,}929 \\ \hline
+Real & 18 & 13 & 5 & 93.6\% & 94.0\% & 7{,}819 \\ \hline
+AI-generated & 10 & 6 & 4 & 88.5\% & 91.9\% & 3{,}110 \\ \hline
+Upper garments & 14 & 8 & 6 & 88.4\% & 92.9\% & 5{,}449 \\ \hline
+Lower garments & 14 & 11 & 3 & 95.2\% & 93.6\% & 5{,}480 \\ \hline
+\end{tabularx}
+\end{table}
+
+Overall, 91.8\% of point-frames were tracked with confidence and 93.3\% stayed inside the garment mask. Nineteen of the 28 garment tracks passed both thresholds. Leaving out the three masks on the wrong object, 16 of 28 are valid and of good quality. Real clothing tracks had a jump rate of 0\%, while AI-generated ones had a maximum leap rate of 1.7\%. Lower garments were tracked better than upper garments (95.2\% against 88.4\% visibility), which fits with the arms passing in front of the torso.
+
+\fig{res_qc_chart.pdf}{0.9}{Visibility and Mask Containment for Each Garment Track}{}{fig:res-qc}
+
+Over course of their 15-frame period, Figures~\ref{fig:res-real-tracks} and~\ref{fig:res-fake-tracks} track any single set of points, in many respects. Since, the seed frame, the white lines represent the pathways; as the person is striking or jumps relatively, the points are moving with the cloth.
+
+\fig{res_real_tracks.png}{1.0}{Points Tracked over Frames 0, 7 and 14, Real Video ``Man Boxing''}{}{fig:res-real-tracks}
+
+\fig{res_fake_tracks.png}{1.0}{Points Tracked over Frames 0, 7 and 14, AI-Generated Video ``Man Jumping (2)''}{}{fig:res-fake-tracks}
+
+% ---------------------------------------------------------------------
+\section{Effect of the Design Decisions}\label{sec:res-design}
+Here we quantify the advancement of three key Phase~3 choices, such as re-seeding, visibility threshold, and tracker selection.
+
+\subsection{Lucas--Kanade in opposition to CoTracker3}
+The percentage of spots that needed to be filled in increased from sub-threshold to 1\% on slow movies to more than 70\% on fast ones when applying Lucas--Kanade optical flow \cite{lucas1981iterative}. In this broader context, visual examination disclosed points slipping off the subject and onto the background; and thus, in comparison to benchmarks where chained optical flow reaches roughly half the exactness of CoTracker3 mostly plausibly, the mean visibility with CoTracker3 is 91.8\% and the jump rate is nearly negligible \cite{doersch2022tapvid,karaev2024cotracker3}. The Lucas--Kanade figures come from an earlier first-frame-seeding run, so the comparison is only indicative.
+
+\subsection{Visibility Threshold and Re-seeding}
+Table~\ref{tab:res-config} compares three configurations of Phase~3. The first two were measured on an earlier run that seeded points only on the first frame, and the third is the final design reported in this chapter.
+
+\begin{table}[H]
+\caption{Effect of the Visibility Threshold and Re-seeding}\label{tab:res-config}
+\begin{tabularx}{\linewidth}{|L|>{\centering\arraybackslash}p{1.6cm}|>{\centering\arraybackslash}p{1.9cm}|>{\centering\arraybackslash}p{1.8cm}|>{\centering\arraybackslash}p{1.3cm}|}
+\hline
+\textbf{Configuration} & \textbf{Seed points} & \textbf{Mean visibility} & \textbf{Mean in mask} & \textbf{Pass} \\ \hline
+A. First-frame seeding, threshold 0.9 (CoTracker default) & 1{,}145 & 46.9\% & 73.4\% & 4 / 28 \\ \hline
+B. First-frame seeding, threshold 0.6 & 1{,}145 & 68.0\% & 83.1\% & 10 / 28 \\ \hline
+C. Re-seeding every 15 frames, threshold 0.6 (final) & 10{,}929 & 91.8\% & 93.3\% & 19 / 28 \\ \hline
+\end{tabularx}
+\end{table}
+
+Lowering the threshold from 0.9 to 0.6 raised the mean visibility from 46.9\% to 68.0\% and the number of passing garment tracks from 4 to 10. Mask containment also rose, from 73.4\% to 83.1\%. Re-seeding then raised visibility to 91.8\%, containment to 93.3\% and passes to 19 of 28. A and B differ only in the threshold, so that comparison is direct, while C comes from a later run with newly drawn boxes, so its gain is indicative.
+
+\subsection{Per-Segment Tracking and Processing Time}
+Passing only each segment's frames to the tracker, instead of the whole video for every segment, reduced the work of a 150-frame video with ten segments about tenfold. Tracking took a median of 7.0\,s per video for both garments, and Table~\ref{tab:test-nonfunc} gives the processing time of each stage.
+
+\begin{table}[H]
+\caption{Processing Time and Resources}\label{tab:test-nonfunc}
+\begin{tabularx}{\linewidth}{|>{\raggedright\arraybackslash}p{4.6cm}|L|}
+\hline
+\textbf{Measure} & \textbf{Value} \\ \hline
+Segmentation time (SAM2.1, both garments) & Median 30.1\,s per video (25.9 to 65.3\,s)$^{*}$ \\ \hline
+Pose estimation time (MediaPipe, CPU) & 49\,ms per frame, 7.4\,s for a 150-frame video (measured) \\ \hline
+Tracking time (CoTracker3, both garments) & Median 7.0\,s per video (6.0 to 7.7\,s)$^{*}$ \\ \hline
+Phases 1 to 3 for all 14 videos & About 10 minutes of computation, plus about 2 minutes of manual box drawing \\ \hline
+GPU memory & Fits an 8\,GB laptop GPU \\ \hline
+Reproducibility & Tracking could not be re-run on 9 November 2026 because of a recurring CUDA error on this machine, so the reported results use the stored outputs of 23 October \\ \hline
+\multicolumn{2}{|>{\raggedright\arraybackslash}p{\dimexpr\linewidth-2\tabcolsep-2\arrayrulewidth}|}{\footnotesize $^{*}$Estimated from the time stamps of the output files of the 23 October run, so they include file writing and exclude model loading.} \\ \hline
+\end{tabularx}
+\end{table}
+
+% ---------------------------------------------------------------------
+\section{Failure Analysis}\label{sec:res-failures}
+Nine garment tracks in eight videos fell below the 90\% threshold. Visual review of two of them found two different causes, and a check against the body skeleton found a third problem that the quality check does not see.
+
+\subsection{Loose Garments and Fast Motion}
+The upper garment of the AI-generated video ``Man dancing'' had the lowest scores (66.9\% visibility, 80.3\% in mask). The blazer flaps and folds, the sleeves blur, and the wearer swings his arms quickly while wearing an open blazer. Visibility in each segment begins at 100\% at the seed frame and lessens to 20--30\% between frames 50 and 56 (Figure~\ref{fig:res-review-dancing}). The curves beneath the images indicate the percentage of points inside the mask and visible in each frame; shaded bands indicate the frames displayed, and gray lines indicate re-seeding, which gives the curve its sawtooth structure. This is exactly the type of motion the research seeks to measure---the loose clothing concealing portions of itself.
+
+\fig{res_review_dancing.png}{1.0}{Review Example, ``Man Dancing'' Upper Garment, Frames 45, 50 and 54}{}{fig:res-review-dancing}
+
+\subsection{Mask Leakage at the Seed Frame}
+In the real video ``Man high knee jumping'', the lower garment kept a high visibility (90.3\%), yet only 77.9\% of its points stayed inside the mask. At some seed frames, such as frame 15, the SAM2.1 mask of the shorts spread down the blurred thigh, so seed points landed on the leg (Figure~\ref{fig:res-review-knee}). The tracker followed the leg correctly, but in later frames those points fall outside the corrected mask, so containment drops to 40 to 47\% for whole segments. The cause is routinely one more segmentation error at the seed frame, not tracker drift.
+
+\fig{res_review_kneejump.png}{0.85}{Review Example, ``Man High Knee Jumping'' Lower Garment, Frames 15, 20 and 25}{}{fig:res-review-knee}
+
+\subsection{Masks on the Wrong Object}
+Three lower-garment masks passed the quality check although they do not cover the garment: a small blob on the floor in the real video ``Man playing basketball (1)'', the city skyline in the AI-generated video ``Man jumping'', and a brick wall from about frame 15 in the AI-generated video ``Man dancing'' (Figure~\ref{fig:res-wrong-masks}, left to right, with the dashed box marking the lower-garment mask and the green lines the MediaPipe skeleton). The trajectory check passes whenever the points follow the mask, even a wrong one; a check against the body skeleton found all three. The other six flagged tracks have a visibility between 77\% and 88\% and were not inspected individually; for the upper garments, the arms hiding the torso is the likely cause.
+
+\fig{res_wrong_masks.png}{1.0}{Lower-Garment Masks on the Wrong Object that Passed the Quality Check}{}{fig:res-wrong-masks}
+
+% ---------------------------------------------------------------------
+\section{Discussion}
+This section answers the four questions set at the start of the chapter and then draws out what the results mean for the phases still to be built.
+
+\subsection{Answers to the Research Questions}
+Perception provides a mask and a skeleton for each frame in the first question, and it is often accurate. However, three of the twenty-eight masks follow the incorrect item, so a check against the skeleton is still required. Second, CoTracker3 reliably tracks garment points on the majority of movies, with 91.8\% visibility, 93.3\% containment, and nearly no jumps; however, it is more difficult to follow top garments concealed by the arms and loose, quick clothes. Every Phase~3 design choice had a quantifiable impact on the third: The 0.6 threshold increased the passing garment tracks from 4 to 10, CoTracker3 stopped points drifting on the backdrop, and re-seeding increased them to 19. On the fourth, the pipeline malfunctions due to two perception errors: leaking seed masks and masks on the incorrect object, the latter of which the trajectory check is unable to identify, and loose fabric hiding itself, which is actual cloth behaviour.
+
+
+
+\subsection{Implications for the Next Phases}
+The two classes differ in frame rate, orientation and subject size, the real subjects mostly wear tight clothing, and with 9 real and 5 AI-generated videos only a very large effect could reach significance. These differences must be removed before the physics features of Phase~4 are compared. Tracking quality also differs (88.5\% mean visibility on AI-generated videos against 93.6\% on real ones). Before a classifier is trusted, its features must be compared to tracking quality and framing. The findings with 14 videos reveal the pipeline's functionality. Taken together, still, they do not yet show how well it can (to some degree) spot videos created by artificial intelligence.
+
+% ---------------------------------------------------------------------
+\section{Conclusion}
+For most videos, Phases~1 to~3 turn a video into garment trajectories reliable enough for measuring physics: 91.8\% of positions were tracked with confidence, and 16 of the 28 garment tracks are both valid and above the quality threshold. The analysis also explained the remaining failures and the differences between the two classes.

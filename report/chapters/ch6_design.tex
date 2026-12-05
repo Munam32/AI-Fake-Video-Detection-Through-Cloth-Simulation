@@ -1,0 +1,191 @@
+% =====================================================================
+\chapter{High-Level and Low-Level Design}\label{ch:design}
+% =====================================================================
+
+Here we describe the design of the system on two levels: first its layers and subsystems, and then the components inside each subsystem along with the data they pass around. We also record the design considerations, architectural strategies, and the policies and tactics behind the implementation.
+
+% ---------------------------------------------------------------------
+\section{System Overview}
+The system is a batch-processing pipeline: it takes in a folder of videos and outputs, for each video, a set of physics features and a real/AI-generated verdict. It is arranged as a chain of independent stages, where every stage is a Python program that reads the files left by the stage before it and writes its own files for the stage after.
+
+\subsection{System Design}
+The 4 group of stage in pipeline is as follow:
+\begin{enumerate}
+  \item Perception stage convert a video into frames, garment masks and body skeletons.
+  \item Motion stage put points on the garments, track them and then check the tracks.
+  \item Physics and feature stages run the cloth simulation and calculate the physics features.
+  \item Decision stage labels each video as real or Ai-generated and gives confidence score.
+\end{enumerate}
+The reporting interface (Section~\ref{sec:gui}) is planned to run these same stages on one uploaded video and display the outcome.
+
+\subsection{Data Flow}
+Each stage keeps its output in an area of the data store, arranged by class and then by video. Frame extraction and perception save the frames, the garment boxes, the garment masks and the pose landmarks. The motion stages save the seed points, the tracked trajectories along with the visibility and the quality report. The physics and feature stages hold the fitted materials, the simulated trajectories and the feature table. Finally, the decision stage saves the trained classifier. For every video, the verdict, the confidence and the report.
+
+% ---------------------------------------------------------------------
+\section{Design Considerations}
+Starting designing this framework, we had to work out a few things and needed to agree on the assumptions that the framework would possibly count on and understand what dependencies it might (to a meaningful extent) have, to a significant degree, on the whole. In this broader context, we also had to look at the limits or restrictions that could alter how it worked; in turn, then goals are set for what we wanted that architecture to do. Under these conditions, we also decided on the approach we would apply to build it; and thus, each of the points had an impact on the framework's design. Against this backdrop, you can, in essence, see how they shaped the architecture in Section~\ref{sec:arch}.
+
+\subsection{Assumptions and Dependencies}
+The suppositions set out which kind of video the approach can judge fairly, so any video that violates them falls outside the scope of the framework. In parallel with this, the reliances are consistently models and libraries that the framework calls but does not build itself; if one changes, only the stage applying it is altered, in actual application.
+
+\subsubsection{Assumptions}
+The design is grounded in the assumptions below:
+\begin{itemize}
+  \item One person is credited by every video; in turn, also, their garments are, strictly speaking, visible most of the time, in actual application.
+  \item The camera is substantially fixed or moves slowly relative to the subject.
+  \item The garment boxes are precise enough for SAM2.1 to keep track of the garment.
+  \item Some of the garment fabric hangs freely.
+  \item End users have no technical background; researchers know Python and the command line.
+  \item The changes most likely to come are new features, another classifier or newer models.
+\end{itemize}
+Some loose fabric is needed so that gravity and the motion of the body have a visible effect on the cloth. End users interact only with the reporting interface, where they upload a video and draw two boxes. Every likely change stays within one stage.
+\subsubsection{Dependencies}
+The system relies on the following:
+\begin{itemize}
+  \item Three pretrained models, including SAM2.1, MediaPipe Pose and CoTracker3.
+  \item One more build of the deep-learning framework that is matching the installed GPU driver, in actual application.
+  \item Versions of the pose-estimation library and its dependencies that work together.
+  \item Google Colab, whenever there is no local GPU.
+\end{itemize}
+We use the pretrained models through the checkpoints their authors published.
+
+\subsection{General Constraints}
+The design has to respect the restrictions:
+\begin{itemize}
+  \item One laptop-class GPU that has roughly 8\,GB of video memory.
+  \item Development takes place on Windows applying PowerShell.
+  \item The development dataset is consistently small, at only 14 videos.
+  \item No video may be uploaded to any third-party service.
+\end{itemize}
+Because of the GPU limit, we use the Small SAM2.1 model and let CoTracker3 track a single group of seed points at once, with Lucas--Kanade on the CPU as a fallback. On Windows, failures came from file names with trailing spaces and from locked folders. With such a small dataset, large models cannot be trained and evaluation has to be done per video.
+
+\subsection{Goals and Guidelines}
+The design is generally guided by the following goals:
+\begin{itemize}
+  \item The decision has to rest on physical law, so that it does not hinge on the generator, on the whole.
+  \item Each individual trait is needing the further physical meaning, so that the verdict can be explained.
+  \item Real and fake videos have to go, through the indistinguishable computation, so the comparison is widely fair, in actual application.
+  \item Every finding has to be reproducible from its inputs, so that others can repeat the work.
+\end{itemize}
+
+\subsection{Development Methods}
+We follow an iterative, experiment-driven method (Section~\ref{sec:devmethod}). Every stage is first checked on two contrasting videos with a visual overlay and a numeric check, then run on the full dataset, and then reviewed before the next stage is built on top of it. All work is version-controlled in Git, with a branch for each stage of work. We ruled out Waterfall because the result of each research stage cannot be known beforehand, and Scrum because its fixed sprints fit a product team better than a small research group.
+
+% ---------------------------------------------------------------------
+\section{System Architecture}\label{sec:arch}
+Seen from the top, the system consists of six layers (Figure~\ref{fig:arch}). Users operate the system through the presentation layer. Beneath it lie four processing layers, and at the very bottom a data persistence layer intermediary findings. Within this framework, the pretrained models are, in effect, outside the framework: the perception layer calls SAM2.1 and MediaPipe Pose; while the motion layer calls CoTracker3.
+
+\fig{arch_highlevel.pdf}{1.0}{High-Level System Architecture}{The layers of the system, the data store they share, and the external models they use.}{fig:arch}
+
+
+\subsection{Subsystem Architecture}
+Every layer of the architecture forms a subsystem. In this section we show the inner structure of each, following the order in which a video passes through them. A diagram shows only what its subsystem reads and writes, because the subsystems never call each other directly.
+
+\subsubsection{Presentation Subsystem}
+The presentation subsystem is the entry point into the framework for both kinds of user, on the whole. In this broader context, the researcher is running each individual pipeline stage as one more command-line program and checks the findings with the visual review tools, which overlay the masks, pose landmarks and tracked points on the frames; indeed, the end user goes through the reporting interface rather, like they upload any video, mark the two garments, watch the stages progress and then read the verdict, its confidence and the timestamps of the unbelievable segments.
+
+\fig{arch_presentation.pdf}{1.0}{Presentation Subsystem Architecture}{How the researcher and the end user interact with the system.}{fig:arch-presentation}
+
+\subsubsection{Perception Subsystem}
+Every video is turned into the numbered frames by the perception subsystem, gets the garment boxes from the user, segments the garments employing SAM2.1 and assessments the skeleton applying MediaPipe. Within this framework, the user draws the boxes once, on the first frame. Also SAM2.1 is spreading the masks across the video; while MediaPipe gives 33 body landmarks per frame that tie the modelled cloth to the limbs.
+
+\fig{arch_perception.pdf}{1.0}{Perception Subsystem Architecture}{How each video is turned into frames, garment masks and body landmarks.}{fig:arch-perception}
+
+\subsubsection{Motion Subsystem}
+The motion subsystem samples seed points on each garment mask on an 8$\times$8 grid every 15 frames, tracks each group of points through the frames with CoTracker3 (or Lucas--Kanade optical flow on the CPU), and stores the trajectories with the visibility of every point. Trajectory quality control then compares the trajectories with the garment masks and reports which videos pass the 90\% threshold and which need review.
+
+\fig{arch_motion.pdf}{1.0}{Motion Subsystem Architecture}{How points are placed on the garments, tracked through the video and checked for quality.}{fig:arch-motion}
+
+\subsubsection{Physics and Feature Subsystem}
+The physics and feature subsystem first fits the stiffness and damping of each garment by the skill of the simulation over a rigid baseline, on the first 30\% of the video. The mass-spring cloth simulation, its anchors driven by the pose landmarks, then predicts the motion of every tracked point. Feature extraction compares the simulated and observed trajectories and measures the residual, strain, drape, gravity law and acceleration smoothness, and every distance is divided by the subject's torso length before the features are stored.
+
+\fig{arch_physics.pdf}{1.0}{Physics and Feature Subsystem Architecture}{How the motion of the cloth is simulated and turned into physics features.}{fig:arch-physics}
+
+\subsubsection{Decision Subsystem}
+The decision subsystem averages the segment features of each video into video-level features. The separation analysis measures each feature's AUC and Mann--Whitney significance and checks it against confounds. The L2-regularised logistic regression produces the verdict and its confidence for the Result Screen, and is evaluated by leave-one-video-out cross-validation.
+
+\fig{arch_decision.pdf}{1.0}{Decision Subsystem Architecture}{How the physics features are turned into a verdict and how the classifier is evaluated.}{fig:arch-decision}
+
+\subsubsection{Data Persistence Subsystem}
+The organised file store used by all other subsystems for data exchange is the data persistence subsystem. Every video contains a separate section for the outcomes of each stage, and videos are divided into genuine classes and AI-generated classes. For the entire data set, the trained classifier is saved just once.
+
+\fig{arch_persistence.pdf}{1.0}{Data Persistence Subsystem Architecture}{How the results of every stage are organised in the data store.}{fig:arch-persistence}
+
+\subsection{Component Diagrams}
+The arrangement is systematically divided into the parts grounded in responsibility; in turn, one single method step is done by each individual component, owns any further single type of outcome, and solely utilises data created by its predecessors; this is preventing the need to redo slow GPU steps when a later step changes, preserves each step testable and replaceable, and allows for the examination of every intermediate outcome.
+
+\subsubsection{Master Component Diagram}
+Perception is evaluating what is consistently in each individual frame, motion is computing how the garments move, the motion with physical law is being compared by physics and traits; also, the comparison is reshaped into a verdict by decision-making. In parallel with this, every subsystem only applies the one before it; indeed, also, data is never directly called; rather, it is exchanged via the data persistence subsystem, which is allowing the GPU-intensive stages to run on Google Colab while the remainder is running locally, keeping them loosely connected. The presentation subsystem simply begins stages and reads findings; external libraries are, in effect, only utilised by the subsystems that are needing them.
+
+\fig{component_master.pdf}{1.0}{Master Component Diagram}{The subsystems of the system, the data they pass to each other and the external libraries they depend on.}{fig:component}
+
+\subsubsection{Presentation Subsystem Components}
+The presentation subsystem is split by user, because the researcher and the end user need different things from the same pipeline. The researcher controls and inspects each stage, so each stage is its own command-line program and the review tools are kept apart from processing. The end user analyses one video, so the reporting interface follows the user's task rather than the structure of the pipeline. Neither part contains processing logic, so a verdict shown to the end user is produced exactly as it would be for the researcher.
+
+\fig{component_presentation.pdf}{1.0}{Component Diagram: Presentation Subsystem}{The components through which the researcher and the end user operate the system.}{fig:comp-presentation}
+
+\subsubsection{Perception Subsystem Components}
+Perception is split along the lines of the pretrained models it uses. Frame extraction stands apart so every later step works on homogeneous frames. Under these conditions, note is, strictly speaking, its own constituent, because it is this only step that needs one second person, which lets every other step run unattended; in fact, segmentation and pose estimation answer diverse questions with distinct models, so either model can (in practice) tentatively be upgraded without touching the other, in many respects. Pose estimation does not need the garment boxes, so it can run simultaneously as comment and segmentation.
+
+\fig{component_perception.pdf}{1.0}{Component Diagram: Perception Subsystem}{The components that extract frames, isolate the garments and estimate the body pose.}{fig:comp-perception}
+
+\subsubsection{Motion Subsystem Components}
+Two tasks are separated by motion, including deciding which points to follow and actually following them, in real-world scenarios. By keeping them distinct, the tracker may (to some degree) mostly be replaced by a CPU version when GPU memory gets low and the re-seeding interval can be adjusted without rerunning the tracker. Because, every physical measurement carries over the track faults and verifies the monitors against the clothing masks rather than the tracker's own confidence, quality control is arising before any physics is determined.
+
+\fig{component_motion.pdf}{1.0}{Component Diagram: Motion Subsystem}{The components that place, track and check points on the garments.}{fig:comp-motion}
+
+\subsubsection{Physics and Feature Subsystem Components}
+The physics and feature subsystem separates the model of the cloth from the measurements made with it. Material fitting is its own component because each garment's stiffness and damping must be learned on a separate part of the video. The simulator only predicts motion and feature extraction only compares prediction with observation, so new features can be added without changing the simulation. A distinct last step that shields each feature from variations in framing is normalisation by torso length. The physics is transparent when the subsystem is written in NumPy.
+
+\fig{component_physics.pdf}{1.0}{Component Diagram: Physics and Feature Subsystem}{The components that fit the cloth material, simulate the cloth and compute the physics features.}{fig:comp-physics}
+
+\subsubsection{Decision Subsystem Components}
+The video is used as the decision-making unit by the decision subsystem. Since portions from the same video are not independent, aggregation comes first. The classifier, its assessment, and the separation analysis are distinct since each provides an answer to a different question: is the video authentic, how trustworthy is that response, and which attributes provide the proof? Before any classifier is trusted, the separation analysis additionally looks for confounds in the features.
+
+\fig{component_decision.pdf}{1.0}{Component Diagram: Decision Subsystem}{The components that aggregate the features, classify each video and evaluate the results.}{fig:comp-decision}
+
+\subsubsection{Data Persistence Subsystem Components}
+The design of data persistence is informed by the work's shape, so each individual video has its own space and can be handled, rerun, or deleted separately, because most of findings are related to one single video, broadly speaking. Logs are stored independently of findings, and the trained classifier is particularly part of the entire dataset, to a significant degree. Along these dimensions, any file store was chosen over the second database server, because the findings are, in essence, large images and arrays written once and read in sequence.
+
+\fig{component_persistence.pdf}{1.0}{Component Diagram: Data Persistence Subsystem}{The components of the data store and the subsystems that use them.}{fig:comp-persistence}
+
+% ---------------------------------------------------------------------
+\section{Architectural Strategies}
+The following strategies shaped the architecture of the system.
+
+\subsection{Pipe-and-Filter with File-Based Contracts}
+Each stage functions similarly to a filter, reading stored data and writing its own. The contract between stages is the agreed-upon structure of the data. As a result, in-between results can be directly examined, any stage can be rerun without redoing the slow GPU stages, and a stage can be swapped out with one that writes the same format. Because it would replay the GPU stages with each modification and conceal the intermediate findings, a single in-memory application was rejected.
+
+\subsection{Technology Stack}
+The arrangement is written in Python and employs deep-learning, vision and scientific libraries. Taken together, SAM2.1 and CoTracker3 are built on PyTorch, which powers deep learning; CoTracker3 applies the GPU to operate offline. MediaPipe determines the pose, while OpenCV manages video, overlays, and Lucas--Kanade tracking. NumPy carries out the simulation, the features and the classifier, SciPy provides the statistics, and Matplotlib draws the plots.
+
+Because the pretrained models we employ are available for Python, we opted for it over C++ and MATLAB. We also considered a game or graphics engine for the cloth simulation but rejected it. An engine hides its internal parameters, whereas a small mass-spring model written in NumPy can be inspected and fitted to each video.
+
+\subsection{Reuse of Pretrained Foundation Models}
+Garment segmentation, pose estimation and point tracking use pretrained models (SAM2.1, MediaPipe Pose and CoTracker3) instead of models trained for this project, because our dataset is far too small to train them. The project's own part, the physics simulation and features, has only a few physical parameters. Training a detector end to end was rejected for the same reason, and because it would learn appearance instead of physics.
+
+\subsection{Offloading to the Cloud}
+In order to prevent data and checkpoints from being lost in the event of a session disconnect, the GPU stages can operate on Google Colab via a single notebook connected to Google Drive. Data created on Colab can be used by the local stages without modification because the stages share data via files. Although the free tier is sufficient for one movie at a time and prevents data from being sent to yet another third party, we did examine paying cloud GPUs.
+
+\subsection{Error Handling and Recovery}
+Each stage handles one video at a time and protects itself against errors. When a video fails, the program logs the failure along with the name of the video and on to the next one. After every video, GPU memory is released. An empty mask or a frame without a pose are examples of missing data that is saved as missing rather than an error. Since one failed video would therefore end a run that lasted for several hours, we decided against stopping the batch at the first issue, in actual application.
+
+\subsection{Future Extension}
+The architecture can be extended without changing its structure, because every stage reads and writes the data store in a fixed format. A different classifier can replace the logistic regression by reading the same feature table. A 3D body or cloth model, or extra physical laws, would replace stages or add new ones in the physics and feature layer. New screens can be added to the reporting interface without changing the processing layers.
+
+% ---------------------------------------------------------------------
+\section{Policies and Tactics}
+Whereas the architectural strategies shape the system as a whole, the policies and tactics below affect how individual modules are built. They are grouped by the part of the pipeline they affect.
+
+\subsection{Perception and Tracking}
+Frames are pulled at 30 fps, as 10 fps was too coarse for the swings of the cloth, broadly speaking. Under these conditions, each individual garment is marked with the further bounding box rather than one point, which is giving SAM2.1 any boundary, and masks and pose are verified by eye before later stages apply them, and still, also, new points are seeded every 15 frames to replace those lost when the subject turns. Viewed through this lens, a point is accepted as visible at a tracker confidence of 0.6, because many correctly tracked points were, in practice, discarded by the default of 0.9.
+
+\subsection{Physics and Features}
+The anchored part of the simulated cloth rotates and scales with its limb, so the anchors follow the body. Stiffness and damping are fitted on the first 30\% of a video and the simulation is judged on the remaining 70\%, so the fitted material cannot absorb the departures the features measure. Every distance is divided by the subject's torso length, which removes the effect of the subject's size in the frame.
+
+\subsection{Evaluation and Code}
+No video has portions in both training and testing because the classifier is assessed one video at a time. In order to maintain reproducibility, the code adheres to PEP~8, each module begins with a description of what it reads and writes, and every parameter default is documented.
+
+% ---------------------------------------------------------------------
+\section{Conclusion}
+This chapter presented the design of the system as a pipeline of stages, the factors that shaped it, and an architecture of six layers whose components are divided by responsibility. The strategies and tactics recorded the main and smaller design choices. Chapter~\ref{ch:impl} describes how this design was implemented.

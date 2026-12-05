@@ -1,0 +1,137 @@
+% =====================================================================
+\chapter{Proposed Approach and Methodology}\label{ch:method}
+% =====================================================================
+
+Within this chapter we follow the pipeline from the input video to the reported verdict, and reveal how the system judges whether the clothes in one video move the way real cloth does, to any further notable degree, in actual application, and thus, we start with the overview of the pipeline, the proposition it is built on and the dataset it is needing, in real-world scenarios. Viewed through this lens, later on we go through each individual stage, the parameter values we applied and the reasons for them, and end with the development method, on the whole.
+
+% ---------------------------------------------------------------------
+\section{Pipeline Overview}
+The pipeline is made up of the stages below, and each one takes the output of the stage before it:
+\begin{enumerate}
+  \item Frame extraction breaks every video down into frames.
+  \item Garment segmentation and pose extraction separate out the garments and body.
+  \item From one frame to next ,point seeding and tracking is used.
+  \item Physics-driven cloth simulation works out how the cloth ought to have moved.
+  \item Feature extraction puts a number on how far the observed motion is from physics.
+  \item Category makes the call: real video or AI-generated
+  \item Reporting shows that call, how confident it is, and which segments look unlikely.
+\end{enumerate}
+The garments are generally segmented by SAM2.1, the body pose comes from MediaPipe, and CoTracker3 follows points on the garments. Bluntly, a mass-spring cloth model tied to the pose predicts where the points should go, the prediction against the tracked motion is being compared by the traits, and a classifier converts the attributes into a verdict with a confidence score.
+
+\fig{method_pipeline.pdf}{1.0}{Overview of the Proposed Methodology}{The stages of the proposed approach, from the input video to the real or AI-generated verdict.}{fig:pipeline}
+
+% ---------------------------------------------------------------------
+\section{Research Hypothesis}
+Most fake-video detectors learn the visual mistakes of specific generators, for example textures, blending edges or frequency patterns. They often fail on a new generator, whose mistakes are different. A diverse path is taken by the project. In turn, fabric obeys physics --- gravity pulls it down, it resists being stretched, and it is swinging and then comes to rest once the body has moved. Today's video generators learn from pixels how cloth looks, yet they do not imitate the forces on it, so this guides to our hypothesis, namely if we know how a person's body really moved, physics can, in effect, forecast how their clothes move in a real video, while in an AI-generated video the clothes drift away from that prediction, and on top of that, as the test rests on physical law and not on the flaws of one generator, it should maybe carry over to generators the framework has never seen.
+
+% ---------------------------------------------------------------------
+\section{Dataset}\label{sec:dataset}
+The dataset is largely designed so that the classifier cannot take shortcuts; in fact, for each individual pairing of clothing type (loose or tight) with motion type (such as walking, dancing or sports), we gather real and AI-generated examples from several generators. Viewed through this lens, the aim is to make the classifier depend on physical plausibility, rather than on any style of content, a way of theorising the camera, or the look of one generator, in many respects.
+
+At present the development dataset has 14 videos of one person moving (9 real, 5 AI-generated), and we use it to build and test the pipeline. The evaluation dataset we will collect meets the standards:
+\begin{itemize}
+  \item Both tight clothing and loose, free-hanging clothing;
+  \item A subject who fills the frame, with a torso of roughly 150 pixels or more;
+  \item The same framing and resolution for real and fake videos;
+  \item No fewer than 30 videos per class, with fakes made by several generators;
+  \item Comparable types of motion in the two classes.
+\end{itemize}
+Loose items like dresses, skirts, loose shirts and scarves give physics fabric to work on, and a large subject keeps measurement noise small relative to the motion.
+
+% ---------------------------------------------------------------------
+\section{Methodology per Stage}
+Below, the stages are described in the order in which they run.
+
+\subsection{Frame Extraction}
+Every individual video is commonly decoded into the separate JPEG frames at 30 fps; in turn mostly chiefly potentially, these frames go into one folder per video and are consistently named with plain zero-padded integers (as the illustration 0000.jpg), which is the format SAM2.1's video loader expects. Under these conditions, they are particularly resized to any standard width with the aspect ratio kept, so all videos are executed at about the same size. Within this framework, our first choice of 10 fps was too coarse to represent swinging cloth, so we re-extracted the frames at 30 fps.
+
+\subsection{Garment Segmentation}
+We use SAM2.1 \cite{ravi2024sam2} in video mode, and pick its small version so it can run on a laptop GPU. Given a prompt on a single frame, it segments the object and carries the mask through the rest of the video while remembering what the object looks like. We prompt it with one bounding box per garment on the first frame, which yields a binary mask of each garment in every frame. Bounding boxes took the place of single-point prompts, since a point tells SAM2.1 nothing about boundaries and sometimes led to whole-body or empty masks.
+
+Figure~\ref{fig:full-pipeline} shows the output of every stage for one video: the garment masks and body pose, the tracked points, the simulation tied to the skeleton, and the features that lead to the verdict.
+
+\fig{method_full_pipeline.pdf}{1.0}{The Pipeline Applied to One Video}{The output of each stage for a single video, from the input frame to the verdict.}{fig:full-pipeline}
+
+\subsection{Body Pose Estimation}
+We run MediaPipe Pose \cite{bazarevsky2020blazepose} on each frame to get 33 body landmarks (shoulders, elbows, wrists, hips, knees, ankles and points on the face) in pixel coordinates. These landmarks use the same image coordinates as the garment masks, move the anchors of the cloth simulation, and supply the torso length that normalises the physics features.
+
+\subsection{Point Seeding and Tracking}
+Points to follow are sampled on each garment from its mask: an $8 \times 8$ grid is laid over the mask's bounding box, and only the grid points lying inside the mask are kept. Seeding on the first frame alone does not work: once the person turns, the seeded part of the garment rotates out of sight and its points are lost for the rest of the video. On this account the garment is seeded again every 15 frames (half one second), each individual time on the surface that can, to some extent, be seen at that moment.
+
+Each group of seed points is tracked forward, starting at its own seed frame, with CoTracker3 \cite{karaev2024cotracker3} run offline. In light of this dynamic, it is monitoring many points jointly and, for every point and frame, returns any second position and the visible/hidden flag. From this perspective, we keep a group's trajectories only until the next re-seed frame, so this video falls into 15-frame segments. In parallel with this, a point is counting as visible if the tracker's confidence is reliably at least 0.6, to a significant degree. We lowered this from the default 0.9, which was throwing out a lot of good points. Under these conditions, only visible positions are measured. Lucas--Kanade optical flow \cite{lucas1981iterative} (OpenCV) stays in as a CPU fallback.
+
+\subsection{Trajectory Quality Control}
+Since every later measurement depends on the tracked points, the trajectories of each video are checked automatically before they are used. For each video and garment we compute three rates:
+\begin{itemize}
+  \item The visibility rate, i.e.\ the fraction of point-frames marked visible;
+  \item The mask-containment rate, i.e.\ the fraction of point-frames within the garment mask;
+  \item The jump rate, i.e.\ the fraction of frame-to-frame moves that are implausibly large, to a significant degree.
+\end{itemize}
+The mask-containment rate is giving any autonomous check that also is covering positions filled in by the tracker, while the high jump rate points to monitoring glitches and not to cloth motion, on the whole; a video passes if 90\% is hit by both its visibility and mask-containment rates; in turn, any video under this threshold is routinely inspected by eye with its trajectories drawn on the frames, and is then corrected or excluded.
+
+\subsection{Physics-Based Cloth Simulation}
+For every individual segment, one question is answered by the modelling --- given how this person's body actually moved, how should evidently the loose parts of their clothing have, in essence, moved? Within this framework, the tracked points at the seed frame then form the cloth mesh, in which each point (particle) is frequently joined by springs to its $k = 4$ nearest neighbours, with rest lengths $L_{ij}$ taken from the seed frame.
+
+\fig{method_massspring.pdf}{1.0}{Mass-Spring Cloth Model Driven by the Skeleton}{Cloth is modelled as connected particles; those near the body follow the skeleton, and the rest move under physical forces.}{fig:massspring}
+
+\subsubsection{Anchors}
+The points nearest the skeleton, a fixed share of all points ranked by distance to the closest joint, are treated as being worn on the body. These are not simulated; in each frame they are put wherever the real skeleton has moved them. Every anchor is held in a local frame formed by two joints of its limb, with unit vector $\mathbf{u}$ along the limb and $\mathbf{n}$ across it. Its offset $a\,\mathbf{u} + b\,\mathbf{n}$ is measured once at the seed frame and re-applied in each frame and scaled by the change in limb length. In this way, cloth on a limb turns with the limb as well as moving along with it, and follows the body toward or away from the camera.
+
+\subsubsection{Free Particles}
+Every other particle obeys Newton's second law, $\mathbf{a}_i = \mathbf{F}_i / m$, under gravity and Hooke's-law springs:
+\begin{equation}
+\mathbf{F}_i = m\,\mathbf{g} + \sum_{j \in N(i)} k_s \left( \lVert \mathbf{x}_j - \mathbf{x}_i \rVert - L_{ij} \right) \frac{\mathbf{x}_j - \mathbf{x}_i}{\lVert \mathbf{x}_j - \mathbf{x}_i \rVert},
+\end{equation}
+where $\mathbf{g} = (0, g)$ points down the image, $k_s$ is the spring stiffness and $N(i)$ the neighbours of particle $i$. Damping removes energy as real fabric does through internal friction and air resistance, $\mathbf{v} \leftarrow \mathbf{v}\,(1 - c\,\Delta t)$, with damping coefficient $c$. The motion is integrated with semi-implicit Euler steps, four sub-steps per frame of $\Delta t = 1/30$\,s:
+\begin{equation}
+\mathbf{v}_{t+\Delta t} = \mathbf{v}_t + \mathbf{a}_t\,\Delta t, \qquad \mathbf{x}_{t+\Delta t} = \mathbf{x}_t + \mathbf{v}_{t+\Delta t}\,\Delta t.
+\end{equation}
+Updating velocity before position is what keeps a spring system like this from blowing up. The simulator is, strictly speaking, plain NumPy; for every individual tracked point it writes out any modelled trajectory, in the same format as the observed one.
+
+\subsection{Material Parameter Estimation}\label{sec:method-skill}
+Stiffness and damping are features of fabric so we estimate both for every individual video and garment keeping gravity fixed. In this broader context, simply chose values with the lowest prediction error crashes, such as stiffer cloth is following body more closely, so discrepancy is keeping dropping toward one rigid sheet stuck to the skeleton, in many respects; also sheet like that is predicting real and fake videos equally well.
+
+The factors are therefore chosen by skill, meaning how much better the physics simulation anticipates empirical motion than any rigid baseline where each point just is following its closest limb, without gravity or springs:
+\begin{equation}
+\text{skill} = \frac{E_{\text{rigid}}}{E_{\text{physics}}},
+\end{equation}
+where $E$ is the mean distance between predicted and observed positions. A skill above 1 means physics accounts for the cloth motion better than rigid following does. We search stiffness from 2 to 1280 and damping from 0.25 to 32 on a logarithmic grid. The material is fitted on the first 30\% of the segments in a video and the skill is measured on the other 70\%, so that a video cannot fit its own noise. Real cloth should act like some fabric with a skill above 1, whereas motion that physics did not produce should fit no material better than the baseline.
+
+\fig{method_residual.pdf}{1.0}{Residual and Skill}{The observed motion of a point compared with the motion predicted by the simulation and by a baseline with no physics.}{fig:residual}
+
+\subsection{Physics Feature Extraction}\label{sec:method-features}
+The system computes several features for every video, garment and segment, with each feature testing one physical property of the cloth. Only visible positions are used, and velocities and accelerations are worked out only within runs of consecutive visible frames, never across a moment when the point is hidden. Table~\ref{tab:features} gives the definition of each feature and the property it tests. The remaining features test properties that any real fabric has, whatever it is made of, so they still carry evidence when the fitted material is poor, and the gravity-law measures need no simulation at all.
+
+\begin{table}[H]
+\centering
+\caption{Physics Features}\label{tab:features}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\linewidth}{|>{\raggedright\arraybackslash}p{2.6cm}|L|L|}
+  \hline
+  \textbf{Feature} & \textbf{Definition} & \textbf{Why it separates real and AI-generated cloth} \\ \hline
+  Physics residual & Average gap between the simulated and observed position of each point, $r = \frac{1}{|P|\,T} \sum_{i,t} \lVert \mathbf{x}^{\text{sim}}_{i,t} - \mathbf{x}^{\text{obs}}_{i,t} \rVert$ & The main sign that motion departs from physics \\ \hline
+  Fitted material and skill & Skill of the fitted material on held-out data, the fitted stiffness and damping, and how clearly the best material beats the rest & Real cloth acts like one particular fabric, whereas motion not made by physics fits no material well \\ \hline
+  Stretch and strain & Relative change in the spacing of points that are neighbours, $\varepsilon = (d - L)/L$, and how fast it changes & Real fabric barely stretches, so large or erratic strain suggests cloth that warps or morphs \\ \hline
+  Drape angle & For edges that hang within $45^\circ$ of vertical at rest, the angle to straight down, $\theta = \arccos\!\left(\mathbf{e} \cdot \hat{\mathbf{g}} / \lVert \mathbf{e} \rVert\right)$, and how much it varies & Fabric that hangs stays near vertical and swings back toward it \\ \hline
+  Gravity law & The inversion rate, that is, how often an edge that hung downward at rest points upward ($\theta > 90^\circ$), and the extreme hang angle, the 95th percentile of $\theta$ & Loose fabric hangs downward, not upward, so real cloth flips over rarely and only briefly \\ \hline
+  Acceleration smoothness & Mean and spread of the acceleration of each point, taken from second differences of its positions after a three-frame moving average & Cloth driven by steady forces speeds up and slows down smoothly, whereas sudden jumps hint at motion that physics did not create \\ \hline
+\end{tabularx}
+\end{table}
+
+Pixel distances depend on how big the person appears in the frame, so we normalise each distance by dividing it by the torso length of the person (the median shoulder-to-hip distance across the video). As a result, the features capture physics and not the way the camera framed the person.
+
+\subsection{Classification and Evaluation}\label{sec:eval}
+Because segments taken from one video are not independent, we evaluate per video: segment features are averaged for every video, and the data is split by video so that segments from the same video cannot inflate the accuracy estimate. We will report accuracy and AUC, also for generators held out of training. The separation of each individual characteristic will (in actual operation) be measured by its AUC together with the Mann--Whitney U test, and checked against confounds like the size of the person in the frame.
+
+As the classifier we advance one more L2-regularised logistic regression on the video-level characteristics, appraised with leave-one-video-out cross-validation, where each individual video is anticipated by the model trained on all remaining videos. Building on this observation, the choice of one straightforward, interpretable model is consistently weigh --- we have few videos, and every coefficient can be explained in physical terms.
+
+\subsection{Explainability and Reporting}
+Along with the verdict, the framework is storing the residual and trait values of each individual segment, so it can (to a meaningful extent) lay out the user which timestamps and characteristics led to any further decision rather than handing over just the final label, on the whole. The same pipeline on single uploaded video is being run by reporting interface (Section~\ref{sec:gui}) and show verdict and confidence of classifier. Building on this observation, segments that are straying furthest from physics are, in practice, listed with their timestamps and the physical feature they violate, as one illustration cloth hanging upward or stretching more than fabric is broadly able to. The result is available for download as a report.
+
+% ---------------------------------------------------------------------
+\section{Development Methodology}\label{sec:devmethod}
+Our work proceeds in short experimental cycles. Before any code is, in effect, frequently written, each individual design decision is gathered down along with its reason; it is, put simply, then tested on two contrasting videos applying one more visual overlay and a numeric check, run on the full dataset, and reviewed before anything else builds on it, in many respects. Every technical issue goes into one troubleshooting log with its cause and fix, which is why also, the code is primarily kept in a Git repository with a branch for each stage of work, which is merged into the primary branch once that stage is finished, to a significant degree.
+
+% ---------------------------------------------------------------------
+\section{Conclusion}
+In this chapter we put forward the hypothesis that, once the real body motion is known, physics can predict the clothes in a real video but not in an AI-generated one, and we described a dataset designed for a fair comparison of real and fake videos. We then went through each stage: frames, garments and body are extracted, points are tracked under quality checks, the cloth is simulated with a body-driven model fitted to each garment, and size-normalised departures from the simulation feed a simple classifier evaluated one video at a time. Chapter~\ref{ch:design} presents the design of the system.

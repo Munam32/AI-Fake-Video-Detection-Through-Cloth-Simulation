@@ -1,0 +1,162 @@
+% =====================================================================
+%  AI Fake Video Detection Through Cloth Simulation
+%  Final Year Project: Deliverable III
+%  Compile with pdfLaTeX + BibTeX (Overleaf default).
+% =====================================================================
+\documentclass[11pt,a4paper]{report}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}   % Times for text and mathematics, as in FastFyp.cls
+\renewcommand{\ttdefault}{lmtt}   % keep Computer Modern-style typewriter for code, as in the samples
+\usepackage[margin=1in,headheight=14pt,headsep=18pt]{geometry}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{enumitem}
+\usepackage[table]{xcolor}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\usepackage{setspace}
+\usepackage{xurl}
+\usepackage{microtype}
+\usepackage{titlesec}
+\usepackage{parskip}    % no paragraph indent, space between paragraphs, as in FastFyp.cls
+\usepackage{tocloft}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=blue,urlcolor=blue]{hyperref}
+
+% Typography follows the GeoSync sample report: Times 11 pt, 1.5 line spacing,
+% one-line bold chapter titles, 1 pt header rule on every page.
+\graphicspath{{figures/}}
+\setstretch{1.5}
+\setlength{\emergencystretch}{3em}
+
+% --- Chapter title on one line: "Chapter 4  Software Requirement Specifications" ---
+\titleformat{\chapter}[hang]{\Large\bfseries}{\chaptertitlename\ \thechapter}{10pt}{}
+\titlespacing*{\chapter}{0pt}{-27pt}{10pt}
+% Section headings, spacing and numbering depth exactly as in FastFyp.cls
+\setcounter{secnumdepth}{3}
+\titleformat{\section}{\normalfont\Large\bfseries}{\thesection}{1em}{}
+\titlespacing*{\section}{0pt}{3.5ex plus 1ex minus .2ex}{2.3ex plus .2ex}
+\titleformat{\subsection}{\normalfont\large\bfseries}{\thesubsection}{1em}{}
+\titlespacing*{\subsection}{0pt}{3.25ex plus 1ex minus .2ex}{1.5ex plus .2ex}
+\titleformat{\subsubsection}{\normalfont\normalsize\bfseries}{\thesubsubsection}{1em}{}
+\titlespacing*{\subsubsection}{0pt}{3.25ex plus 1ex minus .2ex}{1.5ex plus .2ex}
+\setlength{\parskip}{6pt}
+% Bold entries in the lists of figures and tables, as in FastFyp.cls
+\renewcommand{\cftfigfont}{\bfseries}
+\renewcommand{\cfttabfont}{\bfseries}
+\renewcommand{\contentsname}{Table of Contents}
+
+% --- Tables are single-spaced, as in the sample ---
+\usepackage{etoolbox}
+\AtBeginEnvironment{tabular}{\setstretch{1}}
+\AtBeginEnvironment{tabularx}{\setstretch{1}}
+\AtBeginEnvironment{longtable}{\setstretch{1}}
+% let long code identifiers break after underscores
+\let\oldunderscore\_
+\renewcommand{\_}{\oldunderscore\allowbreak}
+
+% --- Running header like the sample reports: "CHAPTER 4. TITLE      page" ---
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\chaptermark}[1]{\markboth{\MakeUppercase{\chaptername\ \thechapter.\ #1}}{}}
+\fancyhead[L]{\leftmark}
+\fancyhead[R]{\thepage}
+\renewcommand{\headrulewidth}{1pt}
+% chapter-opening pages keep the same header, as in the sample
+\fancypagestyle{plain}{\fancyhf{}\fancyhead[L]{\leftmark}\fancyhead[R]{\thepage}\renewcommand{\headrulewidth}{1pt}}
+
+% --- Captions: whole caption bold (10 pt), then an italic 9 pt description ---
+\captionsetup{font={small,bf},labelsep=colon,singlelinecheck=true}
+\captionsetup[table]{position=top,skip=6pt}
+\newcommand{\figdesc}[1]{\par\vspace{6pt}{\footnotesize\itshape\centering #1\par}\vspace{4pt}}
+
+% --- Figure helper: \fig{file}{width}{caption}{description}{label} ---
+% The description argument is kept in the sources but not printed: figures carry a caption only.
+% The width is capped at the text width, so a figure never runs into the page margins.
+\newlength{\figwidth}
+\newcommand{\fig}[5]{%
+  \begin{figure}[H]
+    \centering
+    \setlength{\figwidth}{#2\linewidth}%
+    \ifdim\figwidth>\linewidth\setlength{\figwidth}{\linewidth}\fi
+    \includegraphics[width=\figwidth,height=0.85\textheight,keepaspectratio]{#1}
+    \caption{#3}\label{#5}
+  \end{figure}}
+
+% --- Use-case table in the sample layout ---
+% \usecase[label]{Title}{Actors}{Summary}{Pre-conditions}{Post-conditions}{Special}{basic flow rows}{alternative flow rows}
+% Each use-case table carries its own caption, as the FAST template requires.
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcommand{\usecase}[9][]{\usecaseimpl{#1}{#2}{#3}{#4}{#5}{#6}{#7}{#8}{#9}}
+\newcommand{\usecaseimpl}[9]{%
+  \par\noindent\begin{minipage}{\linewidth}
+  \setstretch{1}
+  \captionof{table}{Use Case: #2}\ifx\relax#1\relax\else\label{#1}\fi
+  \renewcommand{\arraystretch}{1.2}
+  \begin{tabularx}{\linewidth}{|>{\bfseries\raggedright\arraybackslash}p{4cm}|L|}
+    \hline
+    Name & #2 \\ \hline
+    Actors & #3 \\ \hline
+    Summary & #4 \\ \hline
+    Pre-Conditions & #5 \\ \hline
+    Post-Conditions & #6 \\ \hline
+    Special Requirements & #7 \\ \hline
+  \end{tabularx}\\[-1pt]
+  \begin{tabularx}{\linewidth}{|p{0.5cm}|L|p{0.7cm}|L|}
+    \multicolumn{4}{|c|}{\textbf{Basic Flow}} \\ \hline
+    \multicolumn{2}{|c|}{\textbf{Actor Action}} & \multicolumn{2}{c|}{\textbf{System Response}} \\ \hline
+    #8
+    \multicolumn{4}{|c|}{\textbf{Alternative Flow}} \\ \hline
+    #9
+  \end{tabularx}
+  \end{minipage}\par\medskip}
+
+% --- Test-case table in the FAST template layout ---
+% \begin{testcase}{label}{component}{reference} ... \end{testcase}, filled with the row commands below.
+% Column widths: 2.6 + 4.3 + 2.6 + 4.3 cm; a span adds 2\tabcolsep (0.42 cm) per inner rule.
+\newenvironment{testcase}[3]{%
+  \par\noindent\begin{minipage}{\linewidth}
+  \setstretch{1}\small
+  \captionof{table}{Test Case: #2}\label{#1}
+  \renewcommand{\arraystretch}{1.2}
+  \begin{tabular}{|>{\raggedright\arraybackslash}p{2.6cm}|>{\raggedright\arraybackslash}p{4.3cm}|%
+                  >{\raggedright\arraybackslash}p{2.6cm}|>{\raggedright\arraybackslash}p{4.3cm}|}
+    \hline}
+  {\end{tabular}
+  \end{minipage}\par\medskip}
+\newcommand{\tcpair}[4]{\textbf{#1} & #2 & \textbf{#3} & #4 \\ \hline}
+\newcommand{\tcfield}[2]{\textbf{#1} & \multicolumn{3}{>{\raggedright\arraybackslash}p{12.05cm}|}{#2} \\ \hline}
+\newcommand{\tcsteps}{\textbf{Step No.} & \textbf{Execution description} &
+  \multicolumn{2}{l|}{\textbf{Procedure result}} \\ \hline}
+\newcommand{\tcstep}[3]{#1 & #2 & \multicolumn{2}{>{\raggedright\arraybackslash}p{7.32cm}|}{#3} \\ \hline}
+\newcommand{\tccomment}[1]{\multicolumn{4}{|>{\raggedright\arraybackslash}p{15.07cm}|}{\textbf{Comments:} #1} \\ \hline}
+% \tcresult{1} Passed, {2} Failed, {3} Not Executed
+\newcommand{\tcresult}[1]{\multicolumn{4}{|c|}{\textbf{\ifcase#1\or Passed\or Failed\or Not Executed\fi}} \\ \hline}
+
+\begin{document}
+
+\input{chapters/front_matter}
+
+\input{chapters/ch1_introduction}
+\input{chapters/ch2_vision}
+\input{chapters/ch3_literature}
+\input{chapters/ch4_srs}
+\input{chapters/ch5_methodology}
+\input{chapters/ch6_design}
+\input{chapters/ch7_implementation}
+% The results and conclusion are numbered as Chapters 9 and 10.
+\setcounter{chapter}{8}
+\input{chapters/ch9_results}
+\input{chapters/ch10_conclusion}
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
