@@ -6,7 +6,6 @@ optionally resizes, and writes JPEGs to an output directory.
 """
 
 import argparse
-import os
 from pathlib import Path
 
 import cv2
@@ -120,8 +119,10 @@ def extract_frames_from_video(
 
     native_fps = get_native_fps(cap)
     if native_fps != cap.get(cv2.CAP_PROP_FPS):
-        print(f"  NOTE: Could not read native FPS for {video_path.name}, "
-              f"assuming {DEFAULT_FPS} fps.")
+        print(
+            f"  NOTE: Could not read native FPS for {video_path.name}, "
+            f"assuming {DEFAULT_FPS} fps."
+        )
 
     # Frames between consecutive samples (may be fractional, e.g. 2.4 for 24→10 fps).
     frame_interval = native_fps / target_fps
@@ -187,9 +188,7 @@ def process_label(
         print(f"Processing [{label}] {video_path.name}")
         print(f"  Output: {output_dir}")
 
-        saved = extract_frames_from_video(
-            video_path, output_dir, target_fps, max_width
-        )
+        saved = extract_frames_from_video(video_path, output_dir, target_fps, max_width)
         print(f"  Saved {saved} frame(s)")
 
         if saved > 0:

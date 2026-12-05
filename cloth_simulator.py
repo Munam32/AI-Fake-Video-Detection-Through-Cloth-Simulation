@@ -37,12 +37,12 @@ import numpy as np
 class ClothSimulator:
     def __init__(
         self,
-        rest_positions: np.ndarray,      # (N, 2) starting positions
+        rest_positions: np.ndarray,  # (N, 2) starting positions
         springs: list[tuple[int, int, float]],  # (i, j, rest_length)
-        anchor_mask: np.ndarray,         # (N,) bool -- True = driven externally
-        gravity: float = 800.0,          # pixels/s^2, downward (+y)
-        stiffness: float = 40.0,         # spring stiffness constant
-        damping: float = 6.0,            # velocity damping (higher = settles faster)
+        anchor_mask: np.ndarray,  # (N,) bool -- True = driven externally
+        gravity: float = 800.0,  # pixels/s^2, downward (+y)
+        stiffness: float = 40.0,  # spring stiffness constant
+        damping: float = 6.0,  # velocity damping (higher = settles faster)
     ):
         self.positions = rest_positions.astype(np.float64).copy()
         self.velocities = np.zeros_like(self.positions)
@@ -97,10 +97,9 @@ class ClothSimulator:
         force[~usable] = 0.0
 
         for axis in (0, 1):
-            forces[:, axis] = (
-                np.bincount(self.spring_i, weights=force[:, axis], minlength=n)
-                - np.bincount(self.spring_j, weights=force[:, axis], minlength=n)
-            )
+            forces[:, axis] = np.bincount(
+                self.spring_i, weights=force[:, axis], minlength=n
+            ) - np.bincount(self.spring_j, weights=force[:, axis], minlength=n)
         return forces
 
     def step(self, dt: float, substeps: int = 4) -> None:
@@ -125,7 +124,9 @@ class ClothSimulator:
             self.velocities[self.anchor_mask] = 0.0
 
 
-def build_knn_springs(positions: np.ndarray, k: int = 4) -> list[tuple[int, int, float]]:
+def build_knn_springs(
+    positions: np.ndarray, k: int = 4
+) -> list[tuple[int, int, float]]:
     """
     Connect each point to its k nearest neighbors with a spring, using each
     pair's initial distance as that spring's rest length. Deduplicates
@@ -143,6 +144,5 @@ def build_knn_springs(positions: np.ndarray, k: int = 4) -> list[tuple[int, int,
             springs.add(pair)
 
     return [
-        (i, j, float(np.linalg.norm(positions[i] - positions[j])))
-        for i, j in springs
+        (i, j, float(np.linalg.norm(positions[i] - positions[j]))) for i, j in springs
     ]
