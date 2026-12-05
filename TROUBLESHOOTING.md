@@ -114,7 +114,23 @@ dependency of something else) is incompatible with this version of
 **What was tried first:** Setting
 `PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION=python` as an environment variable —
 did not fix it.
-**Actual fix:** `pip install protobuf==3.20.3` to downgrade directly.
+**Actual fix (at the time):** `pip install protobuf==3.20.3` to downgrade directly.
+**Current fix:** Don't use 3.20.3 any more. It conflicts with the
+`protobuf>=4.25.3,<5` pin in `requirements.txt`. Reinstall with
+`pip install "protobuf>=4.25.3,<5"` (or just `pip install -r requirements.txt`),
+which works with the pinned `mediapipe==0.10.21`.
+
+### `No matching distribution found for mediapipe==0.10.14`
+**Context:** `pip install -r requirements.txt` on a fresh machine (Python 3.12,
+Windows), while the same file still "installed" on the original machine.
+**Cause:** mediapipe 0.10.14 is no longer downloadable from PyPI; the oldest
+version offered is 0.10.18. The original machine only passed because 0.10.14
+was already installed in its venv.
+**Fix:** Pinned `mediapipe==0.10.21` (the last release before `mp.solutions`
+was removed). It requires `numpy<2`, which in turn forced `numpy==1.26.4` and
+`opencv-python`/`opencv-contrib-python==4.11.0.86` (OpenCV 5.x requires
+`numpy>=2`). Pose landmarks were verified identical to 0.10.14 on the same
+frames.
 
 ---
 
@@ -234,7 +250,8 @@ memory-stable than before the rework.
 | Phase 2 | False CUDA OOM | Reboot (driver state) |
 | Phase 2 | Hydra config error | Package-relative `--config`, not absolute path |
 | Phase 2 | Bad masks from point prompts | Switched to box prompts |
-| Phase 2 | protobuf/mediapipe crash | `pip install protobuf==3.20.3` |
+| Phase 2 | protobuf/mediapipe crash | `protobuf>=4.25.3,<5` (the old 3.20.3 fix now conflicts) |
+| Phase 2 | mediapipe 0.10.14 removed from PyPI | `mediapipe==0.10.21` + `numpy==1.26.4` + `opencv-*==4.11.0.86` |
 | Phase 3 | Real CUDA OOM | Reinstalled PyTorch for cu126 |
 | Phase 3 | Driver reset (TDR) | Don't browse image folders during GPU runs |
 | Phase 3 | nvidia-smi permission error | Reconnect external monitor |

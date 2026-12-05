@@ -35,7 +35,7 @@ Total time is dominated by downloads (about 3 GB for PyTorch alone).
 
 | Need | Notes |
 |---|---|
-| Python 3.10 – 3.12 | Developed and tested with 3.12. Check with `python --version`. |
+| Python 3.10 – 3.12 (64-bit) | Developed and tested with 3.12. Check with `python --version`. 3.9 and older, and 3.13 and newer, **will not install**: the pinned mediapipe 0.10.21 and torch 2.5.1 have no builds for them. |
 | Git | Needed to clone SAM2 and CoTracker. |
 | NVIDIA GPU + driver | Needed for SAM2 (Phase 2) and CoTracker (Phase 3). Check with `nvidia-smi`. No GPU? See [Running without a GPU](#running-without-a-gpu). |
 | Free disk space | About 10 GB for packages and caches, plus room for your dataset and outputs. |
@@ -51,6 +51,11 @@ $env:TEMP = "D:\pip-tmp"; $env:TMP = "D:\pip-tmp"; $env:PIP_CACHE_DIR = "D:\pip-
 Once everything is installed you can delete `D:\pip-tmp` and `D:\pip-cache`.
 
 ## 1. Create and activate a virtual environment
+
+If `python --version` is outside 3.10 – 3.12 but a supported version is
+installed, create the venv with it explicitly, e.g. `py -3.12 -m venv .venv`.
+An existing `.venv` built on an unsupported Python must be deleted and
+recreated; reinstalling packages into it will not work.
 
 ```powershell
 python -m venv .venv
@@ -87,9 +92,12 @@ python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
 pip install -r requirements.txt
 ```
 `requirements.txt` deliberately does not list torch/torchvision (step 2 installs
-them from PyTorch's own index) and pins `mediapipe==0.10.14` with
-`protobuf>=4.25.3,<5`. Don't "upgrade" those: newer mediapipe releases have a
-broken `mp.solutions`, and a mismatched protobuf crashes `extract_pose.py`.
+them from PyTorch's own index) and pins `mediapipe==0.10.21` with
+`protobuf>=4.25.3,<5`, `numpy==1.26.4` and `opencv-*==4.11.0.86`. Don't
+"upgrade" those: mediapipe 0.10.30+ removed `mp.solutions`, mediapipe 0.10.21
+requires `numpy<2` (OpenCV 5.x requires `numpy>=2`), and a mismatched protobuf
+crashes `extract_pose.py`. (0.10.14 is no longer downloadable from PyPI for
+Python 3.12 on Windows.)
 
 ## 4. Clone and install SAM2 and CoTracker
 
@@ -233,7 +241,9 @@ python calibrate_physics.py --quick                               # fit global g
 | Symptom | Fix |
 |---|---|
 | `ERROR: No matching distribution found for torch==...+cuXXX` | Install torch from the PyTorch index (step 2); don't put `+cu` pins in `requirements.txt`. |
-| `ResolutionImpossible` mentioning protobuf | Keep `protobuf>=4.25.3,<5` with `mediapipe==0.10.14`. |
+| `ResolutionImpossible` mentioning protobuf | Keep `protobuf>=4.25.3,<5` with `mediapipe==0.10.21`. |
+| `ResolutionImpossible` mentioning numpy | Keep `numpy==1.26.4` and `opencv-*==4.11.0.86`; mediapipe 0.10.21 needs `numpy<2`. |
+| `No matching distribution found for mediapipe==0.10.14` | That version was removed from PyPI; pull the latest `requirements.txt` (pins 0.10.21) and reinstall. |
 | `ModuleNotFoundError: No module named 'sam2'` | The clone folder must be `sam2_repo`, then `pip install -e ./sam2_repo`. |
 | `torch.cuda.is_available()` is `False` | Wrong venv active, CPU-only torch, or driver/build mismatch — recheck step 2. |
 | CUDA out-of-memory with GBs free | Driver mismatch (reinstall with a newer `cuXXX` tag) or a stuck driver state (full reboot). |
